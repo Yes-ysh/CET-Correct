@@ -1,0 +1,19 @@
+# 后端SpringBoot过滤项
+backend/target/
+backend/.idea/
+backend/*.iml
+
+# 前端Vue+Vite过滤项
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/.idea/
+frontend/*.iml
+
+# 全局IDE缓存
+.idea/
+*.iml
+# Windows系统缓存文件
+Thumbs.db
+# macOS系统缓存
+.DS_Store
