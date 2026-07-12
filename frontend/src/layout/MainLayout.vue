@@ -36,7 +36,7 @@
               <span>设计规范</span>
             </a>
             <div class="border-t border-gray-100 my-1"></div>
-            <a href="#" class="flex items-center gap-3 px-4 py-2.5 text-sm text-gray-500 hover:bg-gray-50 transition-colors">
+            <a href="#" @click.prevent="handleLogout" class="flex items-center gap-3 px-4 py-2.5 text-sm text-gray-500 hover:bg-gray-50 transition-colors">
               <i class="fas fa-sign-out-alt w-4 text-center"></i>
               <span>退出登录</span>
             </a>
@@ -86,6 +86,9 @@
         <PageStudyPlan v-else-if="appStore.currentPage === 'page4'" />
         <PageLibrary v-else-if="appStore.currentPage === 'page5'" />
         <PageAiChat v-else-if="appStore.currentPage === 'page6'" />
+        <PageCorrectionResult v-else-if="appStore.currentPage === 'page7'" />
+        <PageMistakeDetail v-else-if="appStore.currentPage === 'page8'" />
+        <PageMistakeRetry v-else-if="appStore.currentPage === 'page10'" />
         <PageDesign v-else-if="appStore.currentPage === 'page9'" />
       </main>
     </div>
@@ -94,19 +97,24 @@
 
 <script setup lang="ts">
 import { ref, onMounted, reactive } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
 import { useUserStore } from '@/stores/user'
 import { getUserDashboard, type DashboardData } from '@/api/user'
+
+const router = useRouter()
+const userStore = useUserStore()
+const appStore = useAppStore()
 import PageHomework from '@/views/PageHomework.vue'
 import PageCorrection from '@/views/PageCorrection.vue'
 import PageErrorBook from '@/views/PageErrorBook.vue'
 import PageStudyPlan from '@/views/PageStudyPlan.vue'
 import PageLibrary from '@/views/PageLibrary.vue'
 import PageAiChat from '@/views/PageAiChat.vue'
+import PageCorrectionResult from '@/views/PageCorrectionResult.vue'
+import PageMistakeDetail from '@/views/PageMistakeDetail.vue'
+import PageMistakeRetry from '@/views/PageMistakeRetry.vue'
 import PageDesign from '@/views/PageDesign.vue'
-
-const appStore = useAppStore()
-const userStore = useUserStore()
 
 const menuItems = [
   { page: 'page1', label: '拍照作业台', icon: 'fas fa-home' },
@@ -131,6 +139,12 @@ const dashboardData = reactive<DashboardData>({
 
 function navigateTo(page: string) {
   appStore.setCurrentPage(page)
+}
+
+async function handleLogout() {
+  if (!confirm('确定要退出登录吗？')) return
+  await userStore.logout()
+  router.replace('/login')
 }
 
 onMounted(async () => {

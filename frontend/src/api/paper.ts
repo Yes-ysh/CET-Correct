@@ -39,3 +39,20 @@ export function composePaper(config: Partial<Paper>): Promise<ApiResult<Paper>> 
 export function submitPaper(id: number, answers: Record<string, any>): Promise<ApiResult<any>> {
   return request.post(`/paper/${id}/submit`, answers)
 }
+
+export interface ManualComposeResult {
+  paperId: number
+  paperName: string
+  examType: number
+  mode: string
+  totalScore: number
+  questionCount: number
+}
+
+export function composeManualPaper(data: {
+  title: string
+  examType: number
+  questionIds: number[]
+}): Promise<ApiResult<ManualComposeResult>> {
+  return request.post('/paper/compose-manual', data)
+}

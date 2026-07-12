@@ -10,6 +10,9 @@ export const useAppStore = defineStore('app', () => {
     page4: '目标设定与复习计划',
     page5: '我的题库',
     page6: 'AI助教',
+    page7: '批改结果',
+    page8: '错题详情',
+    page10: '错题重做',
     page9: '设计规范'
   }
 

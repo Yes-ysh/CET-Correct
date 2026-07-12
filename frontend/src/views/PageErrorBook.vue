@@ -143,7 +143,10 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, watch } from 'vue'
-import { getErrorQuestionPage, exportErrorBook, generateErrorQuiz, type ErrorQuestion } from '@/api/errorQuestion'
+import { useAppStore } from '@/stores/app'
+import { getErrorQuestionPage, exportErrorBook, generateErrorQuiz, errorBookRouter, type ErrorQuestion } from '@/api/errorQuestion'
+
+const appStore = useAppStore()
 
 const activeCategory = ref('all')
 const categories = ref([
@@ -221,11 +224,13 @@ function changePage(p: number | string) {
 }
 
 function viewDetail(eq: ErrorQuestion) {
-  alert(`查看错题详情：${eq.question?.title || '错题详情'}`)
+  errorBookRouter.currentMistakeId = eq.id
+  appStore.setCurrentPage('page8')
 }
 
 function retryQuestion(eq: ErrorQuestion) {
-  alert(`重做错题：${eq.question?.title || '重做'}`)
+  errorBookRouter.currentMistakeId = eq.id
+  appStore.setCurrentPage('page10')
 }
 
 async function handleExport() {

@@ -8,8 +8,10 @@ import { useUserStore } from '@/stores/user'
 
 const userStore = useUserStore()
 
-onMounted(() => {
-  userStore.fetchUser()
+onMounted(async () => {
+  if (userStore.isLoggedIn) {
+    await userStore.fetchUser()
+  }
 })
 </script>
 

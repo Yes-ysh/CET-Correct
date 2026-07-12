@@ -1,14 +1,11 @@
-package com.cet.correct.entity;
+package com.cet.correct.vo;
 
-import com.baomidou.mybatisplus.annotation.*;
 import lombok.Data;
+import java.io.Serializable;
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 
 @Data
-@TableName("correction")
-public class Correction {
-    @TableId(type = IdType.AUTO)
+public class CorrectionVO implements Serializable {
     private Long id;
     private Long userId;
     private String correctionType;
@@ -21,11 +18,5 @@ public class Correction {
     private String errorMarks;
     private String dimensions;
     private String suggestions;
-
-    @TableField(fill = FieldFill.INSERT)
-    private LocalDateTime createdAt;
-    @TableField(fill = FieldFill.INSERT_UPDATE)
-    private LocalDateTime updatedAt;
-    @TableLogic
-    private Integer deleted;
+    private java.time.LocalDateTime createdAt;
 }

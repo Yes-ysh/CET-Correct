@@ -55,3 +55,20 @@ export function saveQuestion(data: Partial<Question>): Promise<ApiResult<Questio
 export function getMyUploaded(): Promise<ApiResult<Question[]>> {
   return request.get('/question/my-uploaded')
 }
+
+export interface ComposeQuestionPageResult {
+  page: PageResult<Question>
+  totalCount: number
+}
+
+export function getComposeQuestionPage(params: {
+  current?: number
+  size?: number
+  examType?: number
+  categories?: string[]
+  difficultyLevel?: string
+  knowledgeTag?: string
+  keyword?: string
+}): Promise<ApiResult<ComposeQuestionPageResult>> {
+  return request.get('/question/compose-page', { params })
+}

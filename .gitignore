@@ -17,3 +17,19 @@ frontend/*.iml
 Thumbs.db
 # macOS系统缓存
 .DS_Store
+
+# 前端依赖包（核心要忽略的）
+node_modules/
+
+# 编辑器配置文件（图里一堆.editorconfig .eslintrc）
+.editorconfig
+.eslintrc
+.eslintintrc
+.coveralls.yml
+
+# 日志、缓存、系统文件
+*.log
+.DS_Store
+.idea/
+target/
+*.class

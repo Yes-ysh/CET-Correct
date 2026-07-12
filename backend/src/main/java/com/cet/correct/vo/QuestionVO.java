@@ -1,14 +1,11 @@
-package com.cet.correct.entity;
+package com.cet.correct.vo;
 
-import com.baomidou.mybatisplus.annotation.*;
 import lombok.Data;
+import java.io.Serializable;
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 
 @Data
-@TableName("question")
-public class Question {
-    @TableId(type = IdType.AUTO)
+public class QuestionVO implements Serializable {
     private Long id;
     private String type;
     private String category;
@@ -23,11 +20,4 @@ public class Question {
     private BigDecimal score;
     private Integer status;
     private Long userId;
-
-    @TableField(fill = FieldFill.INSERT)
-    private LocalDateTime createdAt;
-    @TableField(fill = FieldFill.INSERT_UPDATE)
-    private LocalDateTime updatedAt;
-    @TableLogic
-    private Integer deleted;
 }

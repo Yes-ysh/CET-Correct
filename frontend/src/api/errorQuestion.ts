@@ -16,6 +16,90 @@ export interface ErrorQuestion {
   question?: Question
 }
 
+export interface MistakeVocab {
+  word: string
+  pos: string
+  meaning: string
+}
+
+export interface MistakeAbility {
+  name: string
+  score: number
+}
+
+export interface MistakeDetail {
+  id: number
+  mistakeId: number
+  questionId: number
+  examType: string
+  questionType: string
+  errorCount: number
+  masteryLevel: string
+  lastErrorDate: string
+  source: string
+  ocrStatus: string
+  passageTitle: string
+  passageContent: string
+  questionStem: string
+  options: string[]
+  userAnswer: string
+  correctAnswer: string
+  errorType: string
+  errorReason: string
+  userFocus: string
+  passageFocus: string
+  longSentence: string
+  longSentenceAnalysis: string
+  longSentenceCore: string
+  vocabList: MistakeVocab[]
+  abilities: MistakeAbility[]
+  suggestion: string
+}
+
+export interface RetryHint {
+  phrase: string
+  meaning: string
+}
+
+export interface RetryQuestion {
+  mistakeId: number
+  questionId: number
+  taskTitle: string
+  taskSubtitle: string
+  currentIndex: number
+  totalCount: number
+  progress: number
+  passageTitle: string
+  passageContent: string
+  vocabHints: RetryHint[]
+  questionStem: string
+  options: string[]
+  correctAnswer: string
+  originalUserAnswer: string
+  submitted: boolean
+  retryUserAnswer: string | null
+  retryCorrect: boolean | null
+  masteryLevel: string
+  abilityGain: number
+  aiSuggestion: string
+}
+
+export interface RetrySubmitResult {
+  mistakeId: number
+  userAnswer: string
+  correct: boolean
+  correctAnswer: string
+  scoreGain: number
+  masteryLevel: string
+  abilityGain: number
+  aiSuggestion: string
+  removedFromBook: boolean
+}
+
+export const errorBookRouter = {
+  currentMistakeId: 0 as number
+}
+
 export function getErrorQuestionPage(params: {
   current?: number
   size?: number
@@ -29,6 +113,22 @@ export function getErrorQuestionPage(params: {
 
 export function getErrorQuestionList(): Promise<ApiResult<ErrorQuestion[]>> {
   return request.get('/error-question/list')
+}
+
+export function getMistakeDetail(id: number): Promise<ApiResult<MistakeDetail>> {
+  return request.get(`/error-question/${id}/detail`)
+}
+
+export function startRetryMistake(id: number): Promise<ApiResult<RetryQuestion>> {
+  return request.get(`/error-question/${id}/retry/start`)
+}
+
+export function retryMistake(id: number): Promise<ApiResult<RetryQuestion>> {
+  return startRetryMistake(id)
+}
+
+export function submitRetryMistake(id: number, userAnswer: string): Promise<ApiResult<RetrySubmitResult>> {
+  return request.post(`/error-question/${id}/retry/submit`, { userAnswer })
 }
 
 export function addToErrorBook(data: {

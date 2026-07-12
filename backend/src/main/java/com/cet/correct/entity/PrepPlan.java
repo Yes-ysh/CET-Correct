@@ -2,27 +2,18 @@ package com.cet.correct.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
 import lombok.Data;
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("error_question")
-public class ErrorQuestion {
+@TableName("prep_plan")
+public class PrepPlan {
     @TableId(type = IdType.AUTO)
     private Long id;
     private Long userId;
-    private Long questionId;
-    private String userAnswer;
-    private String correctAnswer;
-    private Integer errorCount;
-    private String errorType;
-    private BigDecimal scoreGot;
-    private BigDecimal scoreTotal;
-    private LocalDate lastErrorAt;
-
-    @TableField(exist = false)
-    private Question question;
+    private String examType;
+    private Integer userTarget;
+    private LocalDate examTime;
 
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;

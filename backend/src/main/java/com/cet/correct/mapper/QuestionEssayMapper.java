@@ -1,9 +1,9 @@
 package com.cet.correct.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.cet.correct.entity.Question;
+import com.cet.correct.entity.QuestionEssay;
 import org.apache.ibatis.annotations.Mapper;
 
 @Mapper
-public interface QuestionMapper extends BaseMapper<Question> {
+public interface QuestionEssayMapper extends BaseMapper<QuestionEssay> {
 }

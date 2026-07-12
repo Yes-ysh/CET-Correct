@@ -149,19 +149,20 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { uploadCorrectionImage } from '@/api/correction'
+import { uploadCorrectionImage, correctByPhoto } from '@/api/correction'
 import type { DashboardData } from '@/api/user'
 
 interface Props {
   dashboard: DashboardData
 }
-defineProps<Props>()
+const props = defineProps<Props>()
 
 const emit = defineEmits<{
   (e: 'navigate', page: string): void
 }>()
 
 const fileInput = ref<HTMLInputElement | null>(null)
+const correcting = ref(false)
 
 const correction = ref({
   score: 86,
@@ -173,12 +174,13 @@ const correction = ref({
 const score = computed(() => correction.value.score)
 
 onMounted(() => {
-  if (correction.value) {
+  const lc = props.dashboard?.latestCorrection
+  if (lc) {
     correction.value = {
-      score: correction.value.score ?? 86,
-      correctRate: correction.value.correctRate ?? 72,
-      correct: correction.value.correct ?? 18,
-      wrong: correction.value.wrong ?? 3
+      score: lc.score ?? 86,
+      correctRate: lc.correctRate ?? 72,
+      correct: lc.correct ?? 18,
+      wrong: lc.wrong ?? 3
     }
   }
 })
@@ -204,21 +206,51 @@ async function onFileChange(event: Event) {
   const target = event.target as HTMLInputElement
   const file = target.files?.[0]
   if (file) {
+    correcting.value = true
     try {
       await uploadCorrectionImage(file)
-      alert('上传成功，正在智能识别批改...')
+      toast('图片识别成功，正在智能批改...')
+      const res = await correctByPhoto(file)
+      if (res.data) {
+        correction.value = {
+          score: Math.round(Number(res.data.score)),
+          correctRate: res.data.correctRate,
+          correct: res.data.correctCount,
+          wrong: res.data.wrongCount
+        }
+      }
+      setTimeout(() => {
+        toast('批改完成！正在跳转...')
+        emit('navigate', 'page7')
+      }, 500)
     } catch (e) {
       console.error(e)
+      alert('批改失败，请重试')
+    } finally {
+      correcting.value = false
+      target.value = ''
     }
   }
 }
 
 function showAnalysis() {
-  emit('navigate', 'page2')
+  emit('navigate', 'page7')
 }
 
 function saveToErrorBook() {
   alert('已成功存入错题本！')
   emit('navigate', 'page3')
+}
+
+function toast(msg: string) {
+  const el = document.createElement('div')
+  el.textContent = msg
+  el.className = 'fixed top-24 left-1/2 -translate-x-1/2 bg-gray-800 text-white px-5 py-2.5 rounded-xl shadow-lg z-[9999] text-sm'
+  document.body.appendChild(el)
+  setTimeout(() => {
+    el.style.opacity = '0'
+    el.style.transition = '.3s'
+    setTimeout(() => el.remove(), 300)
+  }, 1600)
 }
 </script>
