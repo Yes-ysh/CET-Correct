@@ -160,7 +160,14 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, onMounted } from 'vue'
 import { useUserStore } from '@/stores/user'
-import { getChatHistory, sendMessage as apiSendMessage, type ChatMessage, type AiChat } from '@/api/aiChat'
+import {
+  getChatHistory,
+  sendMessage as apiSendMessage,
+  sendChatImage as apiSendChatImage,
+  stripDataUrlPrefix,
+  type ChatMessage,
+  type AiChat
+} from '@/api/aiChat'
 
 const userStore = useUserStore()
 const avatar = computed(() => userStore.user?.avatar || 'https://picsum.photos/id/64/36/36')
@@ -172,6 +179,7 @@ const messages = ref<ChatMessage[]>([])
 const inputText = ref('')
 const loading = ref(false)
 const uploadedImage = ref<string | null>(null)
+const uploadedFile = ref<File | null>(null)
 const imageInput = ref<HTMLInputElement | null>(null)
 const chatContainer = ref<HTMLElement | null>(null)
 
@@ -220,6 +228,8 @@ function newChat() {
   currentChatId.value = null
   messages.value = []
   inputText.value = ''
+  uploadedImage.value = null
+  uploadedFile.value = null
 }
 
 function sendQuick(text: string) {
@@ -228,14 +238,21 @@ function sendQuick(text: string) {
 }
 
 function onImageUpload(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0]
+  const inp = (e.target as HTMLInputElement)
+  const file = inp.files?.[0]
   if (file) {
+    uploadedFile.value = file
     const reader = new FileReader()
     reader.onload = () => {
       uploadedImage.value = reader.result as string
     }
     reader.readAsDataURL(file)
+    nextTick(() => { if (inp) inp.value = '' })
   }
+}
+
+function stripBase64Prefix(dataUrl: string): string {
+  return stripDataUrlPrefix(dataUrl)
 }
 
 function copyMsg(text: string) {
@@ -246,7 +263,9 @@ function copyMsg(text: string) {
 
 async function sendMessage() {
   const text = inputText.value.trim()
-  if (!text && !uploadedImage.value) return
+  const hasImage = !!uploadedImage.value
+  const hasFile = !!uploadedFile.value
+  if (!text && !hasImage) return
   if (loading.value) return
 
   const userMsg: ChatMessage = {
@@ -266,17 +285,20 @@ async function sendMessage() {
   }
   messages.value.push(aiMsg)
 
-  inputText.value = ''
-  uploadedImage.value = null
   loading.value = true
   scrollToBottom()
 
   try {
-    const res = await apiSendMessage({
-      chatId: currentChatId.value ?? undefined,
-      content: text,
-      type: uploadedImage.value ? 'image' : 'text'
-    })
+    let res
+    if (hasImage && hasFile) {
+      res = await apiSendChatImage(uploadedFile.value!, text || undefined, currentChatId.value ?? undefined)
+    } else {
+      res = await apiSendMessage({
+        chatId: currentChatId.value ?? undefined,
+        content: text,
+        messageType: 'text'
+      })
+    }
     aiMsg.content = res.data?.content || getMockReply(text)
     aiMsg.loading = false
     aiMsg.createdAt = new Date()
@@ -293,15 +315,19 @@ async function sendMessage() {
       currentChatId.value = newChatId
       chatHistory.value.unshift({
         id: newChatId,
-        title: text.slice(0, 20),
+        title: text.slice(0, 20) || '[图片消息]',
         createdAt: new Date()
       })
     }
   } catch (e) {
+    console.error(e)
     aiMsg.content = getMockReply(text)
     aiMsg.loading = false
   } finally {
     loading.value = false
+    inputText.value = ''
+    uploadedImage.value = null
+    uploadedFile.value = null
     scrollToBottom()
   }
 }

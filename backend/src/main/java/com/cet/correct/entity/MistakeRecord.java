@@ -14,6 +14,11 @@ public class MistakeRecord {
     private Integer wrongCount;
     private String source;
     private LocalDateTime lastWrongTime;
+    private Integer examType;
+    private String category;
+    private String userAnswer;
+    private String correctAnswer;
+    private String errorType;
 
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;

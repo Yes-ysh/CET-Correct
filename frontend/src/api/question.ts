@@ -7,6 +7,7 @@ export interface Question {
   category: string
   examType: number
   title: string
+  knowledgePoint?: string
   content: string
   options: string
   answer: string
@@ -16,7 +17,19 @@ export interface Question {
   score: number
   status: number
   userId: number
-  createdAt: string
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface UploadQuestionsResp {
+  fileName?: string
+  fileSize?: number
+  fileUrl?: string | null
+  message: string
+  recognized?: boolean
+  parsed?: boolean
+  questionCount: number
+  savedQuestions: Question[]
 }
 
 export interface PageResult<T> {
@@ -52,6 +65,10 @@ export function saveQuestion(data: Partial<Question>): Promise<ApiResult<Questio
   return request.post('/question', data)
 }
 
+export function deleteQuestion(id: number): Promise<ApiResult<void>> {
+  return request.delete(`/question/${id}`)
+}
+
 export function getMyUploaded(): Promise<ApiResult<Question[]>> {
   return request.get('/question/my-uploaded')
 }
@@ -71,4 +88,24 @@ export function getComposeQuestionPage(params: {
   keyword?: string
 }): Promise<ApiResult<ComposeQuestionPageResult>> {
   return request.get('/question/compose-page', { params })
+}
+
+export function uploadQuestionImage(file: File): Promise<ApiResult<UploadQuestionsResp>> {
+  const fd = new FormData()
+  fd.append('file', file)
+  return request.post('/question/upload/image', fd, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  })
+}
+
+export function uploadQuestionDocFile(file: File): Promise<ApiResult<UploadQuestionsResp>> {
+  const fd = new FormData()
+  fd.append('file', file)
+  return request.post('/question/upload/file', fd, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  })
+}
+
+export function batchSaveQuestions(questions: Partial<Question>[]): Promise<ApiResult<{ count: number; savedQuestions: Question[] }>> {
+  return request.post('/question/save-batch', questions)
 }

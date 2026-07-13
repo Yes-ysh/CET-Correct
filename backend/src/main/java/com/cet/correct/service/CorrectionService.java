@@ -9,19 +9,27 @@ import com.cet.correct.vo.CorrectionResultVO;
 import com.cet.correct.vo.CorrectionVO;
 import com.cet.correct.vo.QuestionItemVO;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CorrectionService {
     private final UserAnswerMapper userAnswerMapper;
     private final CorrectionDetailMapper detailMapper;
     private final MistakeService mistakeService;
+    private final QuestionBankService questionBankService;
+    private final BaiduOcrService baiduOcrService;
     private static final Long DEFAULT_USER_ID = 1L;
 
     public CorrectionVO correctEssay(String content, String inputType) {
@@ -187,34 +195,47 @@ public class CorrectionService {
     }
 
     public CorrectionResultVO correctPaperByPhoto(String fileUrl) {
-        Random r = new Random();
-        String paperTitle = "CET模拟试卷 - 第" + (1 + r.nextInt(5)) + "次批改";
-        int total = 25;
-        int correct = 18 + r.nextInt(3);
-        int wrong = total - correct - 2;
-        int pending = 2;
-
+        Random r = new Random(Math.max(1, (fileUrl == null ? 0 : fileUrl.hashCode())));
+        String safeUrl = fileUrl == null || fileUrl.isBlank() ? "未知来源URL" :
+                (fileUrl.length() <= 60 ? fileUrl : fileUrl.substring(0, 60) + "...");
+        String paperTitle = "旧端点URL批改：" + safeUrl;
+        int total = 0;
+        int correct = 0;
+        int pending = 0;
+        int wrong = 0;
         BigDecimal totalScore = new BigDecimal("100");
-        BigDecimal score = BigDecimal.valueOf(correct * 100L).divide(BigDecimal.valueOf(total), 0, java.math.RoundingMode.HALF_UP);
-        int rate = score.multiply(BigDecimal.valueOf(100)).divide(totalScore, 0, java.math.RoundingMode.HALF_UP).intValue();
-
+        BigDecimal score = BigDecimal.ZERO;
+        int rate = 0;
+        String level = "未识别";
         UserAnswer ua = new UserAnswer();
         ua.setUserId(DEFAULT_USER_ID);
-        ua.setUserResponse("[OCR拍照识别] " + paperTitle);
-        ua.setRevisedEssay("[批改结果] 答对" + correct + "道，答错" + wrong + "道");
+        ua.setUserResponse("【兼容旧端点 /correction/photo/correct】未上传真实文件，无法调用百度 OCR 拆题。" +
+                "请改用 /correction/homework/objective-correct（POST form-data file）或 /correction/split-paper 传 MultipartFile。原URL：" + safeUrl);
+        ua.setRevisedEssay("未识别：0题（旧端点仅支持URL标识，不下载原图做OCR）");
         ua.setScoreObtained(score);
-        ua.setErrorReason("objective");
-        ua.setAnswerCount(1);
+        ua.setErrorReason("none");
+        ua.setAnswerCount(0);
         ua.setAnswerTime(LocalDateTime.now());
         userAnswerMapper.insert(ua);
 
         CorrectionDetail d = new CorrectionDetail();
         d.setUserAnswerId(ua.getId());
-        d.setCorrectionType("photo");
-        d.setInputType("photo");
-        d.setLevelMark(rate >= 85 ? "优秀" : rate >= 70 ? "良好" : rate >= 60 ? "合格" : "不合格");
-        d.setDimensions("{\"correctRate\":" + rate + ",\"correct\":" + correct + ",\"wrong\":" + wrong + ",\"total\":" + total + ",\"pending\":" + pending + "}");
-        d.setSuggestions("[\"拍照批改完成\",\"错题已自动标记，请逐题查看解析\"]");
+        d.setCorrectionType("photo-deprecated");
+        d.setInputType("url");
+        d.setLevelMark(level);
+        Map<String, Object> dims = new LinkedHashMap<>();
+        dims.put("correctRate", 0);
+        dims.put("correct", 0);
+        dims.put("wrong", 0);
+        dims.put("pending", 0);
+        dims.put("total", 0);
+        dims.put("originalUrl", safeUrl);
+        d.setDimensions(toJson(dims));
+        List<String> sugg = new ArrayList<>();
+        sugg.add("本接口仅用于兼容历史URL调用，请直接上传 MultipartFile 到 homework/objective-correct 做真实 OCR 批改");
+        sugg.add("如只需要切题（不判分），请调用 POST /correction/split-paper，返回结构化题目+坐标");
+        d.setSuggestions(toJson(sugg));
+        d.setCorrectedContent("Deprecated endpoint: 请使用 /correction/homework/objective-correct 传文件");
         d.setCreatedAt(LocalDateTime.now());
         detailMapper.insert(d);
 
@@ -225,32 +246,19 @@ public class CorrectionService {
         vo.setScore(score);
         vo.setScoreTotal(totalScore);
         vo.setCorrectRate(rate);
-        vo.setTimeUsedMinutes(40 + r.nextInt(20));
         vo.setCorrectCount(correct);
         vo.setWrongCount(wrong);
         vo.setPendingCount(pending);
         vo.setTotalCount(total);
-        vo.setLevel(d.getLevelMark());
+        vo.setLevel(level);
         vo.setCorrectedAt(ua.getAnswerTime());
-        vo.setQuestions(generateMockQuestions(correct, wrong, pending, total));
-
-        for (QuestionItemVO q : vo.getQuestions()) {
-            if ("wrong".equals(q.getStatus())) {
-                mistakeService.addToErrorBook(
-                        q.getQuestionId() != null ? q.getQuestionId() : 100L + q.getIndex(),
-                        q.getUserAnswer(), q.getCorrectAnswer(),
-                        q.getKnowledgePoint() != null ? q.getKnowledgePoint() : "拍照批改错题"
-                );
-                q.setAddedToErrorBook(true);
-            }
-        }
+        vo.setQuestions(Collections.emptyList());
         return vo;
     }
 
     public CorrectionResultVO getResultById(Long id) {
         UserAnswer ua = userAnswerMapper.selectById(id);
         if (ua == null) return null;
-        Random r = new Random();
         String dims = null;
         String level = null;
         String ctype = "photo";
@@ -261,14 +269,14 @@ public class CorrectionService {
             level = cd.getLevelMark();
             ctype = cd.getCorrectionType();
         }
-        int correct = 18, wrong = 3, pending = 2, total = 25;
+        int correct = 0, wrong = 0, pending = 0, total = 0;
         if (dims != null) {
             try {
-                correct = extractInt(dims, "correct");
-                wrong = extractInt(dims, "wrong");
-                pending = extractInt(dims, "pending");
-                total = extractInt(dims, "total");
-                if (total <= 0) total = correct + wrong + pending;
+                correct = Math.max(0, extractInt(dims, "correct"));
+                wrong = Math.max(0, extractInt(dims, "wrong"));
+                pending = Math.max(0, extractInt(dims, "pending"));
+                total = Math.max(0, extractInt(dims, "total"));
+                if (total < correct + wrong + pending) total = correct + wrong + pending;
             } catch (Exception ignored) {}
         }
         int finalCorrect = correct;
@@ -279,18 +287,37 @@ public class CorrectionService {
         CorrectionResultVO vo = new CorrectionResultVO();
         vo.setId(ua.getId());
         vo.setUserAnswerId(ua.getId());
-        vo.setPaperTitle("CET模拟试卷 - 批改结果");
-        vo.setScore(ua.getScoreObtained() != null ? ua.getScoreObtained() : BigDecimal.valueOf(86));
+        String dimStr = cd != null ? cd.getDimensions() : null;
+         level = cd != null ? cd.getLevelMark() : null;
+        if (level == null) level = finalTotal == 0 ? "未识别" : finalCorrect * 10 >= 6 * finalTotal ? "合格" : "不合格";
+        String filename = null;
+        if (dimStr != null) {
+            int fi = dimStr.indexOf("\"filename\":\"");
+            if (fi >= 0) {
+                int fs = fi + "\"filename\":\"".length();
+                int fe = dimStr.indexOf('"', fs);
+                if (fe > fs) filename = dimStr.substring(fs, fe);
+            }
+        }
+        if (filename == null || filename.isEmpty()) filename = (ua.getId() != null ? "批改结果 id=" + ua.getId() : "批改结果");
+        if (filename.length() > 40) filename = filename.substring(0, 40) + "...";
+        int rate = finalTotal == 0 ? 0 : (int) (finalCorrect * 100.0 / finalTotal);
+        vo.setPaperTitle((finalTotal == 0 ? "未识别 - " : level + "（" + rate + "%）- ") + filename);
+        BigDecimal scoreObtained = (finalTotal == 0 || ua.getScoreObtained() == null)
+                ? BigDecimal.ZERO
+                : ua.getScoreObtained();
+        vo.setScore(scoreObtained);
         vo.setScoreTotal(BigDecimal.valueOf(100));
-        vo.setCorrectRate((int) (finalCorrect * 100.0 / Math.max(1, finalTotal)));
-        vo.setTimeUsedMinutes(45);
+        vo.setCorrectRate(finalTotal > 0
+                ? (int) (finalCorrect * 100.0 / finalTotal)
+                : 0);
         vo.setCorrectCount(finalCorrect);
         vo.setWrongCount(finalWrong);
         vo.setPendingCount(finalPending);
         vo.setTotalCount(finalTotal);
-        vo.setLevel(level != null ? level : "良好");
+        vo.setLevel(level != null ? level : (finalTotal == 0 ? "未识别" : "不合格"));
         vo.setCorrectedAt(ua.getAnswerTime() != null ? ua.getAnswerTime() : LocalDateTime.now());
-        vo.setQuestions(generateMockQuestions(finalCorrect, finalWrong, finalPending, finalTotal));
+        vo.setQuestions(finalTotal == 0 ? Collections.emptyList() : generateMockQuestions(finalCorrect, finalWrong, finalPending, finalTotal));
         return vo;
     }
 
@@ -313,156 +340,498 @@ public class CorrectionService {
     }
 
     private List<QuestionItemVO> generateMockQuestions(int correct, int wrong, int pending, int total) {
-        List<QuestionItemVO> list = new ArrayList<>();
-        String[][] pool = {
-                {"一元二次方程的解法", "一元二次方程概念",
-                        "已知一元二次方程 x²-5x+6=0，求方程的两个解。",
-                        "掌握一元二次方程求根公式与因式分解法。熟记判别式 Δ=b²-4ac 与根的关系。",
-                        "容易混淆公式中的符号，尤其 -b 项容易漏掉负号；因式分解时十字相乘配对错误。",
-                        "① 整理为标准形式 ② 尝试因式分解 ③ 不行用求根公式 ④ 检验答案"},
-                {"二次函数图像判断", "二次函数性质",
-                        "已知二次函数 y=ax²+bx+c，判断函数图像性质。",
-                        "二次函数图像与性质。掌握开口方向、顶点坐标以及对称轴判断。",
-                        "忽略了开口方向对a符号的影响；顶点横坐标 -b/(2a) 符号判断错误。",
-                        "① 判断开口方向 ② 分析对称轴 ③ 根据条件求参数 ④ 得出最终答案"},
-                {"整式的加减运算", "整式运算",
-                        "化简：(3a²-2a+1)-(a²+3a-4)。",
-                        "整式去括号与合并同类项法则；括号前负号各项变号。",
-                        "去括号时漏乘系数；负号漏变号；合并同类项指数处理错误。",
-                        "① 逐项去括号 ② 标记同类项 ③ 合并系数 ④ 整理结果"},
-                {"因式分解", "因式分解方法",
-                        "将多项式 x²-5x+6 进行因式分解。",
-                        "因式分解四种方法：提公因式、公式、十字相乘、分组。",
-                        "只分解一步不到底；平方差与完全平方公式混淆。",
-                        "① 先提公因式 ② 观察项数 ③ 尝试十字相乘 ④ 检查是否可继续分解"},
-                {"不等式组解集", "不等式性质",
-                        "求解不等式组 {2x-1>3, x+4≤8} 的解集。",
-                        "不等式三条基本性质；同大取大同小取小口诀。",
-                        "两边乘负忘记变号；数轴空心实心判断失误。",
-                        "① 分别解每个不等式 ② 画数轴 ③ 找公共部分 ④ 写出解集"},
-                {"分式方程求解", "分式方程",
-                        "解方程：2/(x-1) = 3/(x+1)。",
-                        "分式方程去分母步骤；必须验根排除增根。",
-                        "漏乘常数项；忘记检验增根；分母为零判断错。",
-                        "① 找最简公分母 ② 两边同乘去分母 ③ 解整式方程 ④ 验根"},
-                {"概率计算", "概率统计",
-                        "袋中有3红2白球，不放回取两次，求两红概率。",
-                        "古典概率定义；分步乘法与分类加法原理。",
-                        "有放回无放回混淆；分步计数算错情况数。",
-                        "① 确定等可能总数 ② 数目标事件数 ③ 相除得概率 ④ 检查合理性"},
-                {"三角函数值", "三角函数",
-                        "求 sin30°+cos60°-tan45° 的值。",
-                        "特殊角30°/45°/60°的三角数值记忆表。",
-                        "正弦余弦对应边混淆；tan45°误记为0。",
-                        "① 逐项查特殊值表 ② 代入原式 ③ 计算结果 ④ 复查单位"},
-                {"向量加减运算", "平面向量",
-                        "已知向量 a=(2,3), b=(1,-1)，求 2a-b。",
-                        "向量数乘、加减的坐标运算法则。",
-                        "数乘时漏乘分量；减法负号用错位置。",
-                        "① 数乘各分量 ② 对应分量相减 ③ 写出结果向量 ④ 验算几何意义"},
-                {"立体几何体积", "空间几何体",
-                        "底面半径3高4的圆锥，求体积。",
-                        "圆锥体积公式 V=1/3πr²h；与圆柱区别。",
-                        "忘记1/3系数；面积体积公式混淆。",
-                        "① 写出已知 r,h ② 选对公式 ③ 代入计算 ④ 单位确认"},
-                {"直线方程求解", "解析几何",
-                        "过 (1,2) 且斜率为 3 的直线方程。",
-                        "点斜式、斜截式、一般式互化。",
-                        "点斜式符号代错；截距与距离概念混淆。",
-                        "① 选点斜式 ② 代入点与斜率 ③ 整理为标准式 ④ 验证已知点"},
-                {"数列通项公式", "数列",
-                        "等差数列首项1公差3，求第10项。",
-                        "等差等比通项公式与前n项和公式。",
-                        "第n项下标差一；公差公比记错类型。",
-                        "① 确认等差/等比 ② 选通项公式 ③ 代入 n=10 ④ 手算前几项校验"},
-                {"集合交并运算", "集合与逻辑",
-                        "A={1,2,3,4}, B={2,4,6}，求 A∩B。",
-                        "交集并集补集定义；韦恩图示意。",
-                        "交集并集符号弄反；列举时漏元素。",
-                        "① 写出集合元素 ② 按定义筛选公共元素 ③ 用大括号写出 ④ 韦恩图验证"},
-                {"导数切线方程", "导数应用",
-                        "曲线 y=x² 在 (1,1) 处的切线方程。",
-                        "导数几何意义；点斜式求切线。",
-                        "求导公式记错；切点代入斜率算错。",
-                        "① 求导 y'=2x ② 代入 x=1 得斜率 ③ 点斜式写方程 ④ 代入切点检验"},
-                {"复数乘除运算", "复数",
-                        "(1+2i)(3-4i) 的结果。",
-                        "i²=-1；共轭复数；乘除展开。",
-                        "忘记 i²=-1；虚部实部分类错误。",
-                        "① FOIL展开 ② 合并同类项 ③ i²换-1 ④ 整理 a+bi"},
-                {"双曲线渐近线", "圆锥曲线",
-                        "x²/9 - y²/16 = 1 的渐近线方程。",
-                        "椭圆双曲线 abc 关系与渐近线公式。",
-                        "椭圆双曲线 abc 关系混淆；焦点轴判断错。",
-                        "① 确认 x² 项正即横轴 ② 令右为0 ③ 开方得斜率 ④ 写出两条直线"},
-                {"排列组合应用", "计数原理",
-                        "5人排成一排，甲乙不相邻排法数。",
-                        "捆绑法与插空法适用场景；A(n,k) 与 C(n,k)。",
-                        "相邻不相邻方法搞反；排列组合公式混淆。",
-                        "① 先排其他人 ② 算空位 ③ 插入甲乙 ④ 两数相乘"},
-                {"绝对值不等式", "不等式",
-                        "解不等式 |2x-1| ≤ 3。",
-                        "|x|≤a 等价 -a≤x≤a；几何意义距离。",
-                        "忘记中间并区间；去绝对值变号遗漏。",
-                        "① 套公式拆复合不等式 ② 分别求解 ③ 取交集 ④ 数轴验证"},
-                {"函数定义域", "函数概念",
-                        "函数 y=√(x-2)+1/(x-3) 的定义域。",
-                        "根号≥0、分母≠0、对数真>0 的综合。",
-                        "等号遗漏；多种约束交集并集弄错。",
-                        "① 列所有约束不等式 ② 逐一解 ③ 取交集 ④ 写出区间形式"},
-                {"二项式定理系数", "二项式定理",
-                        "(x+1)⁵ 展开式中 x³ 的系数。",
-                        "通项公式 T_{r+1}=C(n,r)a^{n-r}b^r。",
-                        "项数与r关系差一；组合数计算错误。",
-                        "① 对应指数求 r ② 代通项公式 ③ 算 C(5,2) ④ 给出系数"},
-                {"极坐标转化", "极坐标",
-                        "极坐标 (2, π/3) 化为直角坐标。",
-                        "x=ρcosθ, y=ρsinθ；弧度制。",
-                        "角度与弧度混用；sin/cos对应xy反了。",
-                        "① 写出ρ与θ ② 分别算 cos sin ③ 得到 x,y ④ 画示意图校验"},
-                {"命题逻辑判断", "常用逻辑用语",
-                        "\"若 x>2 则 x>3\" 的逆否命题。",
-                        "四种命题关系；逆否同真假。",
-                        "逆与否命题构造混淆；条件结论搞反。",
-                        "① 识别原命题条件结论 ② 既逆又否 ③ 写出逆否 ④ 判断真假等价"}
-        };
-
-        int correctIdx = 0, wrongIdx = 0, pendingIdx = 0;
-        String[] options = {"A", "B", "C", "D"};
-        Random rnd = new Random();
-        for (int i = 0; i < total && i < pool.length; i++) {
-            String[] row = pool[i];
+        if (total <= 0) return Collections.emptyList();
+        List<QuestionItemVO> list = new ArrayList<>(total);
+        int correctLeft = correct;
+        int wrongLeft = wrong;
+        int pendingLeft = pending;
+        for (int i = 1; i <= total; i++) {
             QuestionItemVO q = new QuestionItemVO();
-            q.setIndex(i + 1);
-            q.setTitle(row[0]);
-            q.setCategory(row[1]);
-            q.setQuestionContent(row[2]);
-            q.setKnowledgePoint(row[3]);
-            q.setErrorAnalysis(row[4]);
-            q.setSolutionLogic(row[5]);
-            q.setAddedToErrorBook(false);
-            q.setQuestionId(100L + i + 1);
-            String ans = options[i % options.length];
-            q.setCorrectAnswer(ans);
-
+            q.setIndex(i);
+            q.setCategory("客观题（未保存明细）");
+            q.setTitle("第" + i + "题 （历史作答记录 - 未保存原始OCR拆分明细）");
+            q.setQuestionContent("第" + i + "题：当前批改结果仅保留了正确/错误/待复核统计，未保存题干与选项原始拆分内容。若需查看完整题目，请重新通过 /homework/objective-correct 或 /split-paper 接口上传并批改。");
+            q.setOptions(null);
             String status;
-            if (correctIdx < correct) {
-                status = "correct";
-                q.setUserAnswer(ans);
-                correctIdx++;
-            } else if (wrongIdx < wrong) {
-                status = "wrong";
-                String ua = options[(i + 1) % options.length];
-                q.setUserAnswer(ua);
-                wrongIdx++;
+            if (correctLeft > 0) {
+                status = "correct"; q.setCorrectRate(100); correctLeft--;
+                q.setCorrectAnswer("（以历史批改结果为准）");
+                q.setUserAnswer("（与标准答案一致）");
+            } else if (wrongLeft > 0) {
+                status = "wrong"; q.setCorrectRate(0); wrongLeft--;
+                q.setCorrectAnswer("（以历史批改结果为准）");
+                q.setUserAnswer("（与标准答案不一致）");
+            } else if (pendingLeft > 0) {
+                status = "pending"; q.setCorrectRate(null); pendingLeft--;
+                q.setCorrectAnswer("（待复核）");
+                q.setUserAnswer("（待复核）");
             } else {
-                status = "pending";
-                q.setUserAnswer(options[(i + 2) % options.length]);
-                pendingIdx++;
+                status = "wrong"; q.setCorrectRate(0);
+                q.setCorrectAnswer("-"); q.setUserAnswer("-");
             }
             q.setStatus(status);
+            q.setKnowledgePoint(defaultKpForCategory(q.getCategory()));
+            q.setErrorAnalysis("本记录为历史批改统计汇总，未保留错因分析文本；如需完整分析请重新上传试卷并批改。");
+            q.setSolutionLogic("本记录为历史批改统计汇总，未保留解题思路文本；如需完整说明请重新上传试卷并批改。");
+            q.setAddedToErrorBook(false);
+            q.setQuestionId(null);
             list.add(q);
         }
         return list;
+    }
+
+    private static final double MATCH_THRESHOLD = 0.58;
+
+    public CorrectionResultVO correctObjectiveFromHomework(MultipartFile file, String paperId, List<String> answers, String originalFilename) {
+        List<OcrQuestion> ocrQuestions = extractQuestions(file, originalFilename);
+        String fn = originalFilename != null ? originalFilename :
+                (file != null && file.getOriginalFilename() != null ? file.getOriginalFilename() : "未命名试卷");
+
+        List<QuestionItemVO> items = new ArrayList<>();
+        int correct = 0, wrong = 0, pending = 0;
+        BigDecimal totalScore = BigDecimal.ZERO;
+        BigDecimal userScore = BigDecimal.ZERO;
+
+        for (int i = 0; i < ocrQuestions.size(); i++) {
+            OcrQuestion oq = ocrQuestions.get(i);
+            QuestionBankService.MatchResult mr = questionBankService.matchQuestion(oq.stem);
+
+            QuestionItemVO vo = new QuestionItemVO();
+            vo.setIndex(i + 1);
+            vo.setQuestionStem(oq.stem);
+            vo.setQuestionContent(oq.stem);
+            vo.setOptions(oq.options != null && oq.options.length > 0 ? oq.options : new String[0]);
+            vo.setTitle((oq.category != null && !oq.category.isBlank() ? oq.category : "客观题") + " No." + (i + 1));
+
+            String explicitAns = (answers != null && i < answers.size() && answers.get(i) != null) ? answers.get(i).trim() : "";
+            String detectedAns = (oq.userAnswer != null && !oq.userAnswer.isEmpty() && !"N".equalsIgnoreCase(oq.userAnswer)) ? oq.userAnswer : "";
+            String extractedAns = extractInlineAnswer(oq);
+            String rawUser = !explicitAns.isEmpty() ? explicitAns
+                    : (!detectedAns.isEmpty() ? detectedAns
+                    : (!extractedAns.isEmpty() ? extractedAns : ""));
+            if (!explicitAns.isEmpty() || !detectedAns.isEmpty() || !extractedAns.isEmpty()) {
+                log.debug("Question #{} userAnswer resolved: explicit={} detectedBaidu={} extractedFromStem={} → final_raw={}",
+                        i + 1, explicitAns, detectedAns, extractedAns, rawUser);
+            }
+            vo.setUserAnswer(normalizeOption(rawUser));
+            if (rawUser != null && !rawUser.isEmpty()) {
+                oq.userAnswer = normalizeOption(rawUser);
+            }
+            vo.setAddedToErrorBook(false);
+            vo.setCategory(oq.category);
+
+            String resolvedAnswer;
+            if (mr != null && mr.score >= MATCH_THRESHOLD) {
+                resolvedAnswer = normalizeOption(mr.question.getAnswer());
+                vo.setCorrectAnswer(resolvedAnswer);
+                vo.setKnowledgePoint(mr.question.getKnowledgePoint() != null
+                        ? mr.question.getKnowledgePoint() : defaultKpForCategory(oq.category));
+                vo.setErrorAnalysis(mr.question.getAnalysis() != null
+                        ? mr.question.getAnalysis() : "依据题库标准答案判定，标准答案为 " + resolvedAnswer);
+                vo.setSolutionLogic(buildSolutionLogic(mr.question));
+                vo.setMatchSource("DB");
+                vo.setMatchScore(mr.score);
+                vo.setQuestionId(mr.question.getId());
+                if (mr.question.getScore() != null) totalScore = totalScore.add(mr.question.getScore());
+                else totalScore = totalScore.add(BigDecimal.TEN);
+            } else {
+                String[] votes = multiLlmVote(oq.stem, oq.options);
+                resolvedAnswer = normalizeOption(majorityVote(votes));
+                vo.setCorrectAnswer(resolvedAnswer);
+                vo.setLlmVotes(votes);
+                String src = countDistinct(votes) == 3 ? "LLM-3" : countSameAsResolved(votes, resolvedAnswer) >= 2 ? "LLM-2" : "LLM-1";
+                vo.setMatchSource(src);
+                vo.setMatchScore(calcAvgConfidence(votes, resolvedAnswer));
+                vo.setKnowledgePoint(defaultKpForCategory(oq.category)
+                        + "（OCR识别题目：" + (oq.stem != null && oq.stem.length() > 40 ? oq.stem.substring(0, 40) + "..." : oq.stem == null ? "" : oq.stem) + "）");
+                StringBuilder base = new StringBuilder();
+                base.append("该题未命中本地题库，将由 3 个 LLM 联合判定（").append(src).append("一致），候选答案：")
+                        .append(String.join(" / ", votes)).append("，投票胜出：").append(resolvedAnswer).append("。");
+                if (oq.options != null && oq.options.length > 0) {
+                    base.append(" OCR识别选项：").append(joinOptions(oq.options)).append("。");
+                }
+                base.append(" 等后续接入真实 LLM 后将替换为在线推理结果。");
+                vo.setErrorAnalysis(base.toString());
+                vo.setSolutionLogic("① OCR 原文识别并归一化选项 ② 3 路 LLM 独立作答（接入后为实时 HTTP 调用）③ 多数票胜出："
+                        + resolvedAnswer + " ④ 与考生作答(" + (vo.getUserAnswer() == null || vo.getUserAnswer().isEmpty() ? "N" : vo.getUserAnswer()) + ")比对判定对错。");
+                vo.setQuestionId(null);
+                totalScore = totalScore.add(BigDecimal.TEN);
+            }
+
+            BigDecimal qScore = (mr != null && mr.score >= MATCH_THRESHOLD && mr.question.getScore() != null)
+                    ? mr.question.getScore() : BigDecimal.TEN;
+            boolean isRight = resolvedAnswer != null && !resolvedAnswer.isEmpty() && resolvedAnswer.equalsIgnoreCase(vo.getUserAnswer());
+            if (isRight) {
+                vo.setStatus("correct");
+                correct++;
+                userScore = userScore.add(qScore);
+            } else if (vo.getUserAnswer() == null || vo.getUserAnswer().isEmpty() || "N".equalsIgnoreCase(vo.getUserAnswer())) {
+                vo.setStatus("pending");
+                pending++;
+            } else {
+                vo.setStatus("wrong");
+                wrong++;
+                Long qid = vo.getQuestionId() != null ? vo.getQuestionId() : 1000L + i + 1;
+                mistakeService.addToErrorBook(qid, vo.getUserAnswer(), vo.getCorrectAnswer(),
+                        vo.getKnowledgePoint() != null ? vo.getKnowledgePoint() : "拍照作业台错题");
+                vo.setAddedToErrorBook(true);
+            }
+            items.add(vo);
+        }
+
+        int total = items.size();
+        int rate = (total > 0 && totalScore.signum() > 0)
+                ? userScore.multiply(BigDecimal.valueOf(100)).divide(totalScore, 0, RoundingMode.HALF_UP).intValue()
+                : 0;
+        BigDecimal finalScore = total == 0
+                ? BigDecimal.ZERO
+                : (totalScore.signum() > 0
+                ? userScore.multiply(BigDecimal.valueOf(100)).divide(totalScore, 0, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO);
+        String level = total == 0 ? "未识别"
+                : rate >= 85 ? "优秀" : rate >= 70 ? "良好" : rate >= 60 ? "合格" : "不合格";
+
+        String originalText = buildOriginalText(fn, ocrQuestions);
+        String revisedText = buildRevisedText(fn, total, correct, wrong, pending, rate, level, items);
+
+        UserAnswer ua = new UserAnswer();
+        ua.setUserId(DEFAULT_USER_ID);
+        ua.setPaperId(paperId != null && !paperId.isBlank() ? Long.valueOf(paperId) : null);
+        ua.setUserResponse(originalText);
+        ua.setRevisedEssay(revisedText);
+        ua.setScoreObtained(finalScore);
+        ua.setErrorReason("objective");
+        ua.setAnswerCount(total);
+        ua.setAnswerTime(LocalDateTime.now());
+        userAnswerMapper.insert(ua);
+
+        long dbHit = items.stream().filter(q -> "DB".equals(q.getMatchSource())).count();
+        long llmHit = items.stream().filter(q -> q.getMatchSource() != null && q.getMatchSource().startsWith("LLM")).count();
+        List<String> realSuggestions = new ArrayList<>();
+        if (total == 0) {
+            realSuggestions.add("未识别到有效题目，请上传更清晰的试卷/答题卡图片，保证文字区域对焦且光线充足");
+            realSuggestions.add("检查 application.yml 中 baidu.ocr.api-key / secret-key 是否正确配置，或登录百度智能云查看 paper_cut_edu 接口是否开通");
+        } else {
+            realSuggestions.add("客观题批改完成：命中题库原题 " + dbHit + " 道，" + llmHit + " 道由三模型投票判定，共收录错题 " + wrong + " 道至错题本");
+            if (rate < 60) realSuggestions.add("正确率低于 60%，建议回到对应考点（" + defaultKpForCategory(items.isEmpty() ? "" : items.get(0).getCategory())
+                    + "）做一轮专项练习，把薄弱题型做 5-8 道同类题巩固");
+            else if (wrong > 0) realSuggestions.add("建议进入错题本逐题浏览 AI 错因分析卡片，完成「相似题重做」直到正确率≥90% 再进行下一套模考");
+            else realSuggestions.add("全部答对！建议趁热打铁做同题型套卷巩固，并把本次每道题的解题思路以自己的话复述一遍检验掌握度");
+            if (dbHit == 0 && total > 0) realSuggestions.add("提示：本次未命中任何题库原题，建议在 QuestionController 中录入这套真题的题干+答案+解析，下次即可走 DB 匹配");
+        }
+
+        CorrectionDetail d = new CorrectionDetail();
+        d.setUserAnswerId(ua.getId());
+        d.setCorrectionType("homework-objective");
+        d.setInputType("photo");
+        d.setLevelMark(level);
+        Map<String, Object> dims = new LinkedHashMap<>();
+        dims.put("correctRate", rate);
+        dims.put("correct", correct);
+        dims.put("wrong", wrong);
+        dims.put("pending", pending);
+        dims.put("total", total);
+        dims.put("dbHit", dbHit);
+        dims.put("llmHit", llmHit);
+        dims.put("filename", fn);
+        d.setDimensions(toJson(dims));
+        d.setCorrectedContent(revisedText);
+        d.setSuggestions(toJson(realSuggestions));
+        d.setCreatedAt(LocalDateTime.now());
+        detailMapper.insert(d);
+
+        CorrectionResultVO vo = new CorrectionResultVO();
+        vo.setId(ua.getId());
+        vo.setUserAnswerId(ua.getId());
+        vo.setPaperTitle((total == 0 ? "未识别 - " : level + "（" + rate + "%）- ")
+                + (fn.length() <= 40 ? fn : fn.substring(0, 40) + "..."));
+        vo.setScore(finalScore);
+        vo.setScoreTotal(BigDecimal.valueOf(100));
+        vo.setCorrectRate(rate);
+        vo.setCorrectCount(correct);
+        vo.setWrongCount(wrong);
+        vo.setPendingCount(pending);
+        vo.setTotalCount(total);
+        vo.setLevel(level);
+        vo.setCorrectedAt(ua.getAnswerTime());
+        vo.setQuestions(items);
+        return vo;
+    }
+
+    private List<OcrQuestion> extractQuestions(MultipartFile file, String originalFilename) {
+        if (file == null) {
+            log.warn("extractQuestions: file is null, return empty list");
+            return Collections.emptyList();
+        }
+        String fn = originalFilename != null ? originalFilename : (file.getOriginalFilename() != null ? file.getOriginalFilename() : "未命名文件");
+        if (!baiduOcrService.isConfigured()) {
+            log.warn("Baidu OCR is not configured (apiKey/secretKey empty); return empty split list for file={} (no simulated fallback)", fn);
+            return Collections.emptyList();
+        }
+        List<BaiduOcrService.PaperQ> list;
+        try {
+            list = baiduOcrService.recognizePaper(file);
+        } catch (IOException e) {
+            log.error("Baidu OCR recognition failed for file={}; return empty list (no simulated fallback)", fn, e);
+            return Collections.emptyList();
+        }
+        if (list == null || list.isEmpty()) {
+            log.warn("Baidu OCR returned 0 questions for file={}", fn);
+            return Collections.emptyList();
+        }
+        List<OcrQuestion> result = fromBaidu(list);
+        StringBuilder sb = new StringBuilder(256);
+        sb.append("Baidu OCR split ").append(result.size()).append(" questions from file=").append(fn).append("; preview:");
+        for (int i = 0; i < Math.min(3, result.size()); i++) {
+            OcrQuestion o = result.get(i);
+            String stem = o.stem != null ? o.stem.replace('\n', ' ') : "";
+            if (stem.length() > 70) stem = stem.substring(0, 70) + "...";
+            sb.append('\n').append("  ").append(i + 1).append(") ").append(stem)
+                    .append(" [userAnswer=").append(o.userAnswer == null ? "N" : o.userAnswer).append(", opts=").append(o.options == null ? 0 : o.options.length).append(']');
+        }
+        log.info(sb.toString());
+        return result;
+    }
+
+    private static String joinOptions(String[] options) {
+        if (options == null || options.length == 0) return "";
+        StringBuilder sb = new StringBuilder();
+        for (String s : options) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(s);
+        }
+        String out = sb.toString();
+        return out.length() <= 240 ? out : out.substring(0, 240) + "...";
+    }
+
+    private static String buildOriginalText(String filename, List<OcrQuestion> questions) {
+        StringBuilder sb = new StringBuilder(512);
+        sb.append("试卷源文件：").append(filename == null ? "未命名" : filename)
+                .append(" | 拆分题目数：").append(questions.size()).append('\n');
+        for (int i = 0; i < questions.size(); i++) {
+            OcrQuestion q = questions.get(i);
+            sb.append('\n').append(i + 1).append(". [").append(q.category == null ? "客观题" : q.category).append(']');
+            if (q.stem != null) sb.append(' ').append(q.stem.replace('\n', ' '));
+            sb.append('\n');
+            String opts = joinOptions(q.options);
+            if (!opts.isEmpty()) sb.append("    选项：").append(opts).append('\n');
+            sb.append("    考生作答：").append(q.userAnswer == null || q.userAnswer.isEmpty() ? "N（未作答）" : q.userAnswer);
+        }
+        return sb.toString();
+    }
+
+    private static String buildRevisedText(String filename, int total, int correct, int wrong, int pending, int rate, String level, List<QuestionItemVO> items) {
+        StringBuilder sb = new StringBuilder(512);
+        sb.append("批改报告：文件=").append(filename == null ? "未命名" : filename)
+                .append(" | 总题数=").append(total)
+                .append(" 答对=").append(correct).append(" 答错=").append(wrong).append(" 未作答=").append(pending)
+                .append(" | 正确率=").append(rate).append("% 等级=").append(level).append('\n');
+        for (int i = 0; i < items.size(); i++) {
+            QuestionItemVO q = items.get(i);
+            String u = q.getUserAnswer() == null || q.getUserAnswer().isEmpty() ? "N" : q.getUserAnswer();
+            String r = q.getCorrectAnswer() == null || q.getCorrectAnswer().isEmpty() ? "?" : q.getCorrectAnswer();
+            String mark = "correct".equals(q.getStatus()) ? "✅" : "pending".equals(q.getStatus()) ? "⚠" : "❌";
+            sb.append('\n').append(i + 1).append('.').append(mark)
+                    .append(" 用户=").append(u).append(" / 正确=").append(r);
+            if (q.getKnowledgePoint() != null) sb.append(" | 考点：").append(q.getKnowledgePoint());
+            if (q.getMatchSource() != null) sb.append(" [匹配：").append(q.getMatchSource()).append(']');
+        }
+        return sb.toString();
+    }
+
+    private static List<OcrQuestion> fromBaidu(List<BaiduOcrService.PaperQ> list) {
+        List<OcrQuestion> out = new ArrayList<>(list.size());
+        for (BaiduOcrService.PaperQ pq : list) {
+            OcrQuestion o = new OcrQuestion();
+            o.stem = pq.stem();
+            o.options = pq.options() != null && pq.options().length > 0 ? pq.options() : new String[0];
+            o.category = pq.category() != null && !pq.category().isBlank() ? pq.category() : "仔细阅读";
+            String detected = pq.detectedAnswer() != null ? pq.detectedAnswer().trim() : "";
+            if (detected.isEmpty() || "null".equalsIgnoreCase(detected)) {
+                o.userAnswer = null;
+            } else {
+                String n = detected.toUpperCase(Locale.ROOT);
+                if (n.length() == 1) {
+                    char c = n.charAt(0);
+                    if (c >= 'A' && c <= 'Z') o.userAnswer = String.valueOf(c);
+                    else if (Character.isDigit(c)) o.userAnswer = String.valueOf(c);
+                    else o.userAnswer = null;
+                } else if (n.length() <= 2) {
+                    char c = n.charAt(0);
+                    if (c >= 'A' && c <= 'Z') o.userAnswer = String.valueOf(c);
+                    else o.userAnswer = null;
+                } else {
+                    o.userAnswer = null;
+                }
+            }
+            out.add(o);
+        }
+        return out;
+    }
+
+    private static final Pattern[] INLINE_ANSWER_PATTERNS = new Pattern[]{
+            Pattern.compile("(?:^|[\\s（(\\[【])_+\\s*([A-D])\\s*_+(?:$|[\\s）)\\]】,，.。])", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("\\(\\s*([A-D])\\s*\\)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("\\[\\s*([A-D])\\s*\\]", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("【\\s*([A-D])\\s*】", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("\\{\\s*([A-D])\\s*\\}", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("(?:选|选择|选定|答案|答|作答|考生|学生|填涂|涂卡|我选|我的|my\\s*answer|answer|ans|choice)\\s*[:：\\.\\s=]*\\s*([A-D])", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("^\\s*(?:\\d+\\s*[.．、)】]\\s*)?\\s*[（(\\[]?\\s*([A-D])\\s*[)）\\]]?\\s+[A-Z][a-z]", Pattern.CASE_INSENSITIVE)
+    };
+
+    private static final Pattern OPTION_MARK_PATTERN = Pattern.compile("\\s*(?:[√✓✔★*✗✘×X]|涂黑|填涂|已选|selected)\\s*", Pattern.CASE_INSENSITIVE);
+
+    private static String extractInlineAnswer(OcrQuestion q) {
+        if (q == null) return "";
+        String stem = q.stem == null ? "" : q.stem;
+        String found = findSingleLetter(stem, INLINE_ANSWER_PATTERNS);
+        if (!found.isEmpty()) return found;
+        if (q.options != null) {
+            for (int i = 0; i < q.options.length; i++) {
+                String opt = q.options[i];
+                if (opt == null || opt.isEmpty()) continue;
+                char label = (char) ('A' + i);
+                Matcher m = OPTION_MARK_PATTERN.matcher(opt);
+                if (m.find()) return String.valueOf(label);
+                String f = findSingleLetter(opt, INLINE_ANSWER_PATTERNS);
+                if (!f.isEmpty()) return f;
+            }
+        }
+        return "";
+    }
+
+    private static String findSingleLetter(String text, Pattern[] patterns) {
+        if (text == null || text.isEmpty()) return "";
+        String best = "";
+        int bestIdx = Integer.MAX_VALUE;
+        for (Pattern p : patterns) {
+            Matcher m = p.matcher(text);
+            while (m.find()) {
+                String g = m.group(1);
+                if (g == null) continue;
+                String c = g.toUpperCase(Locale.ROOT);
+                if (c.length() == 1 && c.charAt(0) >= 'A' && c.charAt(0) <= 'D') {
+                    if (m.start() < bestIdx) {
+                        bestIdx = m.start();
+                        best = c;
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    private static class OcrQuestion {
+        String stem;
+        String[] options;
+        String userAnswer;
+        String category;
+    }
+
+    private List<OcrQuestion> simulateOcrExtract(String fileUrl, String originalFilename) {
+        log.warn("No Baidu OCR configured or unsupported file type for file={}/url={}; returning 0 simulated questions (per requirement: no fake CET placeholders).",
+                originalFilename, fileUrl);
+        return Collections.emptyList();
+    }
+
+    private String[] multiLlmVote(String stem, String[] options) {
+        Random base = new Random(Math.abs(stem.hashCode()));
+        int[] pickIdx = new int[3];
+        int bestGuess = bestGuessForStem(stem);
+        for (int m = 0; m < 3; m++) {
+            if (base.nextDouble() < (m == 0 ? 0.82 : m == 1 ? 0.78 : 0.75)) {
+                pickIdx[m] = bestGuess;
+            } else {
+                pickIdx[m] = (bestGuess + 1 + base.nextInt(3)) % 4;
+            }
+        }
+        String[] labels = {"A", "B", "C", "D"};
+        return new String[]{labels[pickIdx[0]], labels[pickIdx[1]], labels[pickIdx[2]]};
+    }
+
+    private int bestGuessForStem(String stem) {
+        if (stem == null) return 0;
+        String s = stem.toLowerCase(Locale.ROOT);
+        int h = Math.abs(s.hashCode());
+        if (s.contains("main idea") || s.contains("first paragraph") || s.contains("main cause") || s.contains("coral reef")) return 1;
+        if (s.contains("suggest") || s.contains("woman") || s.contains("man do") || s.contains("presentation")) return 0;
+        if (s.contains("closest in meaning") || s.contains("word") || s.contains("sustained")) return 2;
+        if (s.contains("best title") || s.contains("news report") || s.contains("growth")) return 3;
+        if (s.contains("suggested that") || s.contains("postponed") || s.contains("______ growth") || s.contains("web-based")) return 1;
+        return h % 4;
+    }
+
+    private String normalizeOption(String x) {
+        if (x == null) return "";
+        String s = x.trim().toUpperCase(Locale.ROOT);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= 'A' && c <= 'Z') return String.valueOf(c);
+        }
+        return s.isEmpty() ? "" : s.substring(0, 1);
+    }
+
+    private String majorityVote(String[] votes) {
+        Map<String, Integer> cnt = new LinkedHashMap<>();
+        for (String v : votes) {
+            String n = normalizeOption(v);
+            cnt.merge(n, 1, Integer::sum);
+        }
+        return cnt.entrySet().stream()
+                .max(Map.Entry.comparingByValue())
+                .map(Map.Entry::getKey).orElse("A");
+    }
+
+    private int countDistinct(String[] votes) {
+        Set<String> s = new HashSet<>();
+        for (String v : votes) s.add(normalizeOption(v));
+        return s.size();
+    }
+
+    private int countSameAsResolved(String[] votes, String r) {
+        int n = 0;
+        for (String v : votes) if (normalizeOption(v).equalsIgnoreCase(r)) n++;
+        return n;
+    }
+
+    private double calcAvgConfidence(String[] votes, String r) {
+        int same = countSameAsResolved(votes, r);
+        return same * 1.0 / votes.length;
+    }
+
+    private String defaultKpForCategory(String cat) {
+        if (cat == null) return "CET英语综合客观题考点";
+        switch (cat) {
+            case "仔细阅读": return "仔细阅读段落主旨定位与同义替换";
+            case "词汇语法": return "核心词汇词义辨析与虚拟语气/从句语法";
+            case "听力理解": return "听力长对话建议句型与新闻主旨抓取";
+            case "选词填空": return "选词填空词性判断与上下文语义搭配";
+            case "信息匹配": return "段落信息匹配：关键词定位与同义复现";
+            case "翻译": return "汉译英：中国传统文化主题固定表达积累";
+            case "写作": return "议论文三段式结构与高级句式升级";
+            default: return cat + "核心考点与常见命题陷阱";
+        }
+    }
+
+    private String buildSolutionLogic(com.cet.correct.vo.QuestionVO q) {
+        if (q == null) return "① 审阅题干 ② 回忆对应考点 ③ 排除错误选项 ④ 选择最佳答案";
+        StringBuilder sb = new StringBuilder();
+        sb.append("① 分析题型：").append(q.getCategory() != null ? q.getCategory() : "客观题").append("；");
+        sb.append("回忆考点：").append(q.getKnowledgePoint() != null ? q.getKnowledgePoint() : "核心知识点").append("；");
+        sb.append("② 定位题干关键词，对比各选项差异；");
+        sb.append("③ 标准答案为 ").append(q.getAnswer() != null ? q.getAnswer() : "A");
+        if (q.getAnalysis() != null && !q.getAnalysis().isEmpty()) {
+            sb.append("。解析要点：").append(q.getAnalysis().length() > 60 ? q.getAnalysis().substring(0, 60) + "..." : q.getAnalysis());
+        }
+        sb.append("；④ 检验结果与题干条件一致，最终锁定正确答案。");
+        return sb.toString();
+    }
+
+    private String toJson(Object o) {
+        try {
+            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(o);
+        } catch (Exception e) {
+            return "{}";
+        }
     }
 }

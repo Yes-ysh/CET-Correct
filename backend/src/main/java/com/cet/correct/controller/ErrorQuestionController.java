@@ -26,8 +26,9 @@ public class ErrorQuestionController {
             @RequestParam(required = false) String category,
             @RequestParam(required = false) Integer examType,
             @RequestParam(required = false) Integer errorCount,
-            @RequestParam(required = false) String keyword) {
-        return Result.success(mistakeService.page(current, size, category, examType, errorCount, keyword));
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String activeCategory) {
+        return Result.success(mistakeService.page(current, size, category, examType, errorCount, keyword, activeCategory));
     }
 
     @GetMapping("/list")

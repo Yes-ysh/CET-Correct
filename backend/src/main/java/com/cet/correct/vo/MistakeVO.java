@@ -18,5 +18,7 @@ public class MistakeVO implements Serializable {
     private BigDecimal scoreTotal;
     private LocalDate lastErrorAt;
     private String source;
+    private Integer examType;
+    private String category;
     private QuestionVO question;
 }

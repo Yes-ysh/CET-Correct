@@ -79,6 +79,12 @@
             <version>${mybatis-plus.version}</version>
         </dependency>
 
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <optional>true</optional>
+        </dependency>
+
         <!-- 显式锁定版本的 MyBatis 和 MyBatis-Spring（避免 factoryBeanObjectType 兼容性错误） -->
         <dependency>
             <groupId>org.mybatis</groupId>

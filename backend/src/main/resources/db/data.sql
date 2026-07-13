@@ -71,13 +71,87 @@ INSERT INTO question_reading (question_id, material_id, stem, options, points) V
  '{"A":"Overfishing and illegal harvesting","B":"Climate change, ocean acidification and pollution","C":"Cargo ship oil spills and pollution","D":"Diving tourism and human activities"}',
  '细节理解题（原因类）'),
 (5, 1,
- '57. Which paragraph contains the information about student assessment methods?',
- '{}',
- '段落信息匹配题'),
+ '57. Which paragraph contains the information about web-based student assessment methods?',
+ '{"A":"Universities remain cautious about investing heavily in remote teaching infrastructure.","B":"Many schools have started to issue digital certificates for students who complete MOOCs.","C":"Students in rural areas generally have limited access to stable internet connections.","D":"Professors report that cheating rates have increased significantly in online-only exams.","E":"Tech companies now offer AI-powered proctoring solutions for live online assessments.","F":"Most Ivy League universities still require on-campus attendance for core courses.","G":"Over 70% of institutions now deliver at least part of their quizzes and evaluations through web-based platforms.","H":"Student retention rates are generally lower for fully asynchronous online courses."}',
+ '段落信息匹配题（8选1）'),
 (6, 2,
- '36. The ______ growth of coral reef tourism has brought both benefits and challenges.',
- '{}',
+ '36. The ______ growth of coral reef tourism has brought both economic benefits and environmental challenges to coastal communities.',
+ '{"A":"sustained","B":"sustainable","C":"suspected","D":"substantial","E":"steady","F":"shrinking","G":"significant","H":"sophisticated","I":"social","J":"spiritual","K":"specific","L":"stressful","M":"subjective","N":"strategic","O":"superficial"}',
  '选词填空（形容词）');
+
+-- ==================== 追加 6 道完整 CET 真题 + 共享阅读材料（提高 OCR 匹配命中率）====================
+
+INSERT INTO reading_material (content) VALUES
+('Researchers have long argued about whether remote work truly improves employee productivity. A 2024 study tracking 16,000 white-collar workers across 12 countries found that hybrid teams delivered 13% more output than fully on-site groups, largely because commuting time was redirected to focused tasks. However, fully remote teams scored 8% lower on collaborative innovation metrics, especially when projects required spontaneous brainstorming.');
+
+INSERT INTO exam_question (question_type, full_score, difficulty_coef, analysis_text, standard_answer, is_public) VALUES
+('仔细阅读', 14.2, 0.62,
+ '根据第三段数据：hybrid（混合办公）团队比纯线下高 13%，而 fully remote（纯远程）团队协作创新得分低 8%。因此 B 最符合原文。',
+ 'B', 1),
+('仔细阅读', 14.2, 0.68,
+ '题干为文章主旨。第一段提出争议，第二段给 hybrid 优势数据，第三段给 fully remote 的劣势，整体是对比三种办公模式的效率与创新影响，故选 A。',
+ 'A', 1),
+('听力理解', 7.1, 0.58,
+ '女士说：I really think you should join the public speaking club at the student center — they run weekly mock contests and give recorded feedback. 核心建议是加入演讲俱乐部，故选 C。',
+ 'C', 1),
+('听力理解', 7.1, 0.65,
+ '新闻导语：The city council has finally approved a 10-year plan to plant 50,000 new trees and expand three urban parks，概括批准绿化扩建计划，选 D。',
+ 'D', 1),
+('词汇语法', 3.55, 0.48,
+ '考察固定句型 It is high time that + 主语 + 过去式（虚拟语气），故选 B (started)。',
+ 'B', 1),
+('词汇语法', 3.55, 0.55,
+ '考察定语从句介词前置+关系代词：先行词是 theories，从句是 based on which，所以前置后为 on which，选 D。',
+ 'D', 1);
+
+INSERT INTO question_reading (question_id, material_id, stem, options, points) VALUES
+(9, 3,
+ '51. According to the 2024 study, which group performed best in overall work output?',
+ '{"A":"Fully on-site teams","B":"Hybrid (mixed remote + on-site) teams","C":"Fully remote teams","D":"International consultant teams"}',
+ '数据细节对比题'),
+(10, 3,
+ '52. What is the best title for the passage?',
+ '{"A":"Remote vs On-site vs Hybrid: Comparing Productivity and Innovation","B":"Why All Companies Should Switch to Fully Remote Work","C":"The Hidden Costs of Daily Commuting","D":"How AI Tools Reshape the Modern Workplace"}',
+ '主旨大意题');
+
+INSERT INTO question_listening (question_id, stem, options, points) VALUES
+(11,
+ 'What does the woman suggest the man do to overcome his fear of public speaking?',
+ '{"A":"Watch TED talks online to learn speaking techniques","B":"Record his practice speeches and review them","C":"Join the university public speaking club for weekly training","D":"Consult a professional speech coach one-on-one"}',
+ '长对话建议细节题'),
+(12,
+ 'What is the main topic of the news report?',
+ '{"A":"A new subway line opens downtown to reduce traffic","B":"Local schools launch environmental volunteer programs","C":"Residents complain about noise from the night market","D":"The city approves a 10-year green expansion plan (trees and parks)"}',
+ '新闻报道主旨题');
+
+INSERT INTO question_reading (question_id, material_id, stem, options, points) VALUES
+(13, NULL,
+ '21. It is high time that the government ______ effective measures to curb the spread of misinformation on social media.',
+ '{"A":"starts","B":"started","C":"has started","D":"will start"}',
+ '虚拟语气（It is high time that...）'),
+(14, NULL,
+ '25. The theories ______ this research paper is based were first put forward by a group of Russian linguists in the 1960s.',
+ '{"A":"by which","B":"with which","C":"for which","D":"on which"}',
+ '定语从句：介词前置+which');
+
+-- 试卷表（补 1 套综合模拟卷）
+INSERT INTO exam_paper (title, is_cet4, paper_type) VALUES
+('六级综合模拟卷（二）', 0, '组卷');
+
+-- 试卷-试题关联：paper 2（阅读专项）补 4 题更丰富；paper 3（综合模拟卷二）塞 8 题新题 + 原题
+INSERT INTO paper_question (paper_id, question_id, sort_order) VALUES
+(2, 9, 5),
+(2, 10, 6),
+(2, 13, 7),
+(2, 14, 8),
+(3, 1, 1),
+(3, 2, 2),
+(3, 9, 3),
+(3, 10, 4),
+(3, 11, 5),
+(3, 12, 6),
+(3, 13, 7),
+(3, 14, 8);
 
 -- 试卷表（2套）
 INSERT INTO exam_paper (title, is_cet4, paper_type) VALUES

@@ -13,6 +13,9 @@ export interface ErrorQuestion {
   scoreGot: number
   scoreTotal: number
   lastErrorAt: string
+  source?: string
+  examType?: number
+  category?: string
   question?: Question
 }
 
@@ -107,6 +110,7 @@ export function getErrorQuestionPage(params: {
   examType?: number
   errorCount?: number
   keyword?: string
+  activeCategory?: string
 }): Promise<ApiResult<PageResult<ErrorQuestion>>> {
   return request.get('/error-question/page', { params })
 }

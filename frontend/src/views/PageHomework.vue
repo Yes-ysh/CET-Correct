@@ -7,7 +7,7 @@
         <div class="flex items-center justify-between">
           <div>
             <h2 class="text-3xl font-bold text-gray-800 mb-2">拍照批改作业台</h2>
-            <p class="text-gray-500 mb-6">快速上传纸质试卷，完成客观题、作文与翻译智能批改</p>
+            <p class="text-gray-500 mb-6">快速上传纸质试卷，完成客观题自动识别判分</p>
             <button class="btn-primary px-8 py-3 rounded-btn text-sm font-medium" @click="handleUpload">
               上传试卷
             </button>
@@ -21,8 +21,8 @@
           </div>
         </div>
 
-        <!-- 两种批改模式 -->
-        <div class="grid grid-cols-2 gap-4 mt-8">
+        <!-- 批改模式 -->
+        <div class="grid grid-cols-1 gap-4 mt-8">
           <div class="bg-primary-light/50 rounded-xl p-4 flex items-center gap-3 cursor-pointer hover:bg-primary-light transition-colors" @click="handleObjectiveCorrect">
             <div class="w-10 h-10 bg-white rounded-lg flex items-center justify-center text-primary">
               <i class="fas fa-check-square"></i>
@@ -33,23 +33,12 @@
             </div>
             <i class="fas fa-angle-right text-primary/60"></i>
           </div>
-          <!-- 智能批改入口 跳转page2 -->
-          <div class="bg-white border border-gray-100 rounded-xl p-4 flex items-center gap-3 cursor-pointer hover:bg-gray-50 transition-colors card-hover" @click="$emit('navigate', 'page2')">
-            <div class="w-10 h-10 bg-gray-50 rounded-lg flex items-center justify-center text-primary">
-              <i class="fas fa-magic"></i>
-            </div>
-            <div class="flex-1">
-              <div class="text-sm font-medium text-gray-800">智能批改</div>
-              <div class="text-xs text-gray-500 mt-0.5">作文 + 翻译 AI 智能精批</div>
-            </div>
-            <i class="fas fa-angle-right text-gray-400"></i>
-          </div>
         </div>
       </div>
 
-      <!-- 上传方式三模块 -->
+      <!-- 上传方式二模块 -->
       <div class="bg-white rounded-card shadow-soft p-6">
-        <div class="grid grid-cols-3 gap-4">
+        <div class="grid grid-cols-2 gap-4">
           <div class="text-center p-5 rounded-xl bg-blue-50/50 cursor-pointer hover:bg-primary-light transition-colors card-hover" @click="handleUploadType('image')">
             <div class="w-14 h-14 bg-white rounded-xl flex items-center justify-center mx-auto mb-3 shadow-sm">
               <i class="fas fa-file-image text-2xl text-primary"></i>
@@ -63,13 +52,6 @@
             </div>
             <div class="text-sm font-medium text-gray-700">文件上传</div>
             <div class="text-xs text-gray-500 mt-1">支持Word/PDF等文档格式</div>
-          </div>
-          <div class="text-center p-5 rounded-xl bg-blue-50/50 cursor-pointer hover:bg-primary-light transition-colors card-hover" @click="handleUploadType('text')">
-            <div class="w-14 h-14 bg-white rounded-xl flex items-center justify-center mx-auto mb-3 shadow-sm">
-              <i class="fas fa-font text-2xl text-primary"></i>
-            </div>
-            <div class="text-sm font-medium text-gray-700">文字上传</div>
-            <div class="text-xs text-gray-500 mt-1">手动粘贴输入文本内容</div>
           </div>
         </div>
       </div>
@@ -149,8 +131,9 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { uploadCorrectionImage, correctByPhoto } from '@/api/correction'
+import { uploadCorrectionImage, correctByPhoto, homeworkObjectiveCorrect } from '@/api/correction'
 import type { DashboardData } from '@/api/user'
+import { useAppStore } from '@/stores/app'
 
 interface Props {
   dashboard: DashboardData
@@ -161,8 +144,11 @@ const emit = defineEmits<{
   (e: 'navigate', page: string): void
 }>()
 
+const appStore = useAppStore()
+
 const fileInput = ref<HTMLInputElement | null>(null)
 const correcting = ref(false)
+const objectiveMode = ref(false)
 
 const correction = ref({
   score: 86,
@@ -186,20 +172,19 @@ onMounted(() => {
 })
 
 function handleUpload() {
+  objectiveMode.value = false
   fileInput.value?.click()
 }
 
 function handleUploadType(type: string) {
-  if (type === 'text') {
-    alert('请跳转到智能批改进行手动输入')
-    emit('navigate', 'page2')
-  } else {
-    fileInput.value?.click()
-  }
+  objectiveMode.value = false
+  fileInput.value?.click()
 }
 
 function handleObjectiveCorrect() {
-  fileInput.value?.click()
+  objectiveMode.value = true
+  toast('已进入【客观题批改】模式：先匹配题库，未命中则调用 3 个大模型投票判分')
+  setTimeout(() => fileInput.value?.click(), 400)
 }
 
 async function onFileChange(event: Event) {
@@ -209,9 +194,13 @@ async function onFileChange(event: Event) {
     correcting.value = true
     try {
       await uploadCorrectionImage(file)
-      toast('图片识别成功，正在智能批改...')
-      const res = await correctByPhoto(file)
+      const useObjective = objectiveMode.value
+      toast(useObjective ? '图片识别成功，正在执行【客观题批改】：题库匹配+3LLM投票...' : '图片识别成功，正在智能批改...')
+      const res = useObjective
+        ? await homeworkObjectiveCorrect(file)
+        : await correctByPhoto(file)
       if (res.data) {
+        appStore.setLastCorrection(res.data)
         correction.value = {
           score: Math.round(Number(res.data.score)),
           correctRate: res.data.correctRate,
@@ -220,7 +209,7 @@ async function onFileChange(event: Event) {
         }
       }
       setTimeout(() => {
-        toast('批改完成！正在跳转...')
+        toast(useObjective ? '客观题批改完成！已进入批改详情查看题目、答案与解析...' : '批改完成！正在跳转详情...')
         emit('navigate', 'page7')
       }, 500)
     } catch (e) {
@@ -228,6 +217,7 @@ async function onFileChange(event: Event) {
       alert('批改失败，请重试')
     } finally {
       correcting.value = false
+      objectiveMode.value = false
       target.value = ''
     }
   }

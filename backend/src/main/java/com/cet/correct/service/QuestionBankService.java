@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cet.correct.common.PageResult;
 import com.cet.correct.entity.*;
 import com.cet.correct.mapper.*;
+import com.cet.correct.vo.MatchKnowledgeVO;
 import com.cet.correct.vo.QuestionVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -120,6 +121,168 @@ public class QuestionBankService {
     public long countTotal(Integer examType) {
         return examQuestionMapper.selectCount(new LambdaQueryWrapper<>());
     }
+
+    public List<QuestionVO> saveOcrBatch(List<QuestionVO> vos) {
+        if (vos == null || vos.isEmpty()) return Collections.emptyList();
+        List<QuestionVO> result = new ArrayList<>(vos.size());
+        for (QuestionVO vo : vos) {
+            try {
+                result.add(saveOneRecognized(vo));
+            } catch (Exception e) {
+                System.err.println("saveOcrBatch 单条保存失败: " + e.getMessage());
+                result.add(vo);
+            }
+        }
+        return result;
+    }
+
+    private QuestionVO saveOneRecognized(QuestionVO vo) {
+        ExamQuestion q;
+        boolean isUpdate = vo.getId() != null && examQuestionMapper.selectById(vo.getId()) != null;
+        if (isUpdate) {
+            q = examQuestionMapper.selectById(vo.getId());
+        } else {
+            q = new ExamQuestion();
+        }
+        String category = vo.getCategory() != null ? vo.getCategory() : vo.getType();
+        if (category == null) category = "仔细阅读";
+        q.setQuestionType(category);
+        BigDecimal score = vo.getScore();
+        if (score == null) {
+            switch (category) {
+                case "仔细阅读": score = new BigDecimal("14.2"); break;
+                case "信息匹配": case "听力": score = new BigDecimal("7.1"); break;
+                case "选词填空": score = new BigDecimal("3.6"); break;
+                case "翻译": score = new BigDecimal("106.5"); break;
+                case "作文": score = new BigDecimal("15.0"); break;
+                default: score = new BigDecimal("10.0");
+            }
+        }
+        q.setFullScore(score);
+        Integer diffLvl = vo.getDifficulty();
+        BigDecimal diffCoef;
+        if (diffLvl != null) {
+            diffCoef = BigDecimal.valueOf(diffLvl).divide(BigDecimal.valueOf(3), 2, RoundingMode.HALF_UP);
+        } else {
+            diffCoef = new BigDecimal("0.50");
+        }
+        q.setDifficultyCoef(diffCoef);
+        q.setAnalysisText(vo.getAnalysis());
+        q.setStandardAnswer(vo.getAnswer());
+        q.setIsPublic(1);
+        if (isUpdate) {
+            examQuestionMapper.updateById(q);
+        } else {
+            examQuestionMapper.insert(q);
+            vo.setId(q.getId());
+        }
+        saveOrUpdateDetail(category, q.getId(), vo);
+        return buildVO(q);
+    }
+
+    private void saveOrUpdateDetail(String category, Long qid, QuestionVO vo) {
+        if (category == null) category = "";
+        String cleanStem = clean(vo.getTitle() != null ? vo.getTitle() : vo.getContent());
+        String cleanContent = clean(vo.getContent());
+        String opts = vo.getOptions();
+        if (opts != null && !opts.startsWith("[")) {
+            opts = toJsonArray(opts);
+        }
+        switch (category) {
+            case "仔细阅读":
+            case "信息匹配":
+            case "选词填空": {
+                QuestionReading r = readingMapper.selectById(qid);
+                if (r == null) r = new QuestionReading();
+                r.setQuestionId(qid);
+                r.setStem(cleanStem);
+                r.setOptions(opts);
+                if (vo.getKnowledgePoint() != null) r.setPoints(vo.getKnowledgePoint());
+                if (r.getQuestionId() == null || readingMapper.selectById(qid) == null) {
+                    readingMapper.insert(r);
+                } else {
+                    readingMapper.updateById(r);
+                }
+                break;
+            }
+            case "听力":
+            case "听力理解": {
+                QuestionListening l = listeningMapper.selectById(qid);
+                if (l == null) l = new QuestionListening();
+                l.setQuestionId(qid);
+                l.setStem(cleanStem);
+                l.setOptions(opts);
+                if (vo.getKnowledgePoint() != null) l.setPoints(vo.getKnowledgePoint());
+                if (listeningMapper.selectById(qid) == null) listeningMapper.insert(l);
+                else listeningMapper.updateById(l);
+                break;
+            }
+            case "翻译": {
+                QuestionTranslation t = translationMapper.selectById(qid);
+                if (t == null) t = new QuestionTranslation();
+                t.setQuestionId(qid);
+                t.setStem(cleanContent != null && !cleanContent.isEmpty() ? cleanContent : cleanStem);
+                if (vo.getSource() != null) t.setTheme(vo.getSource());
+                else if (vo.getKnowledgePoint() != null) t.setTheme(vo.getKnowledgePoint());
+                if (translationMapper.selectById(qid) == null) translationMapper.insert(t);
+                else translationMapper.updateById(t);
+                break;
+            }
+            case "作文": {
+                QuestionEssay e = essayMapper.selectById(qid);
+                if (e == null) e = new QuestionEssay();
+                e.setQuestionId(qid);
+                e.setStem(cleanContent != null && !cleanContent.isEmpty() ? cleanContent : cleanStem);
+                if (vo.getSource() != null) e.setTheme(vo.getSource());
+                else if (vo.getKnowledgePoint() != null) e.setTheme(vo.getKnowledgePoint());
+                if (vo.getAnswer() != null) e.setStandard(vo.getAnswer());
+                if (vo.getAnalysis() != null) e.setAiAnalysis(vo.getAnalysis());
+                if (essayMapper.selectById(qid) == null) essayMapper.insert(e);
+                else essayMapper.updateById(e);
+                break;
+            }
+            default: {
+                QuestionReading r = readingMapper.selectById(qid);
+                if (r == null) {
+                    r = new QuestionReading();
+                    r.setQuestionId(qid);
+                    r.setStem(cleanStem);
+                    r.setOptions(opts);
+                    if (vo.getKnowledgePoint() != null) r.setPoints(vo.getKnowledgePoint());
+                    readingMapper.insert(r);
+                }
+            }
+        }
+    }
+
+    private String clean(String s) {
+        if (s == null) return null;
+        String x = s.trim();
+        return x.isEmpty() ? null : x;
+    }
+
+    private String toJsonArray(String optsLine) {
+        if (optsLine == null || optsLine.isBlank()) return null;
+        try {
+            String[] split = optsLine.split("\\|");
+            List<String> arr = new ArrayList<>();
+            for (String s : split) {
+                String x = s.trim();
+                if (!x.isEmpty()) arr.add(x);
+            }
+            if (arr.isEmpty()) return null;
+            StringBuilder sb = new StringBuilder("[");
+            for (int i = 0; i < arr.size(); i++) {
+                if (i > 0) sb.append(",");
+                sb.append("\"").append(arr.get(i).replace("\\", "\\\\").replace("\"", "\\\"")).append("\"");
+            }
+            sb.append("]");
+            return sb.toString();
+        } catch (Exception e) {
+            return optsLine;
+        }
+    }
+
 
     private void copyFromVO(QuestionVO vo, ExamQuestion q) {
         q.setQuestionType(vo.getCategory() != null ? vo.getCategory() : vo.getType());
@@ -240,5 +403,216 @@ public class QuestionBankService {
                 if (m != null) vo.setContent(m.getContent());
             }
         }
+    }
+
+    public static final class MatchResult {
+        public final QuestionVO question;
+        public final double score;
+        public MatchResult(QuestionVO q, double s) { this.question = q; this.score = s; }
+    }
+
+    public MatchResult matchQuestion(String ocrText) {
+        if (ocrText == null || ocrText.trim().isEmpty()) return null;
+        String target = normalize(ocrText);
+        List<ExamQuestion> questions = examQuestionMapper.selectList(
+                new LambdaQueryWrapper<ExamQuestion>().eq(ExamQuestion::getIsPublic, 1));
+        MatchResult best = null;
+        for (ExamQuestion eq : questions) {
+            QuestionVO vo = buildVO(eq);
+            String bank = normalize((vo.getTitle() == null ? "" : vo.getTitle())
+                    + " " + (vo.getContent() == null ? "" : vo.getContent())
+                    + " " + (vo.getAnalysis() == null ? "" : vo.getAnalysis()));
+            if (bank.isEmpty()) continue;
+            double j = jaccard(target, bank);
+            double l = commonSubRatio(target, bank);
+            double score = 0.55 * j + 0.45 * l;
+            if (best == null || score > best.score) best = new MatchResult(vo, score);
+        }
+        return best;
+    }
+
+    public List<MatchResult> matchQuestionList(String ocrText, int topN, double threshold) {
+        if (ocrText == null || ocrText.trim().isEmpty()) return Collections.emptyList();
+        String target = normalize(ocrText);
+        List<ExamQuestion> questions = examQuestionMapper.selectList(
+                new LambdaQueryWrapper<ExamQuestion>().eq(ExamQuestion::getIsPublic, 1));
+        List<MatchResult> list = new ArrayList<>();
+        for (ExamQuestion eq : questions) {
+            QuestionVO vo = buildVO(eq);
+            String bank = normalize((vo.getTitle() == null ? "" : vo.getTitle())
+                    + " " + (vo.getContent() == null ? "" : vo.getContent())
+                    + " " + (vo.getAnalysis() == null ? "" : vo.getAnalysis()));
+            if (bank.isEmpty()) continue;
+            double j = jaccard(target, bank);
+            double l = commonSubRatio(target, bank);
+            double score = 0.55 * j + 0.45 * l;
+            if (score >= threshold) list.add(new MatchResult(vo, score));
+        }
+        list.sort((a, b) -> Double.compare(b.score, a.score));
+        return list.size() > topN ? list.subList(0, topN) : list;
+    }
+
+    private String normalize(String s) {
+        if (s == null) return "";
+        return s.toLowerCase(Locale.ROOT)
+                .replaceAll("[\\p{Punct}\\s\\u3000\\uff0c\\u3001\\uff1b\\uff1a\\u201c\\u201d\\u300a\\u300b\\u2018\\u2019]+", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+    }
+
+    private double jaccard(String a, String b) {
+        Set<String> sa = toNgrams(a, 2);
+        Set<String> sb = toNgrams(b, 2);
+        if (sa.isEmpty() || sb.isEmpty()) return 0;
+        int inter = 0;
+        for (String x : sa) if (sb.contains(x)) inter++;
+        return (double) inter / (sa.size() + sb.size() - inter);
+    }
+
+    private Set<String> toNgrams(String s, int n) {
+        Set<String> set = new HashSet<>();
+        if (s == null || s.length() < n) {
+            if (s != null && !s.isEmpty()) set.add(s);
+            return set;
+        }
+        for (int i = 0; i <= s.length() - n; i++) set.add(s.substring(i, i + n));
+        return set;
+    }
+
+    private double commonSubRatio(String a, String b) {
+        if (a.isEmpty() || b.isEmpty()) return 0;
+        int len = a.length(), totalCommon = 0;
+        Set<String> used = new HashSet<>();
+        String longer = a.length() >= b.length() ? a : b;
+        String shorter = a.length() >= b.length() ? b : a;
+        int n = Math.min(shorter.length(), 5);
+        for (int i = 0; i <= shorter.length() - n; ) {
+            String sub = shorter.substring(i, i + n);
+            if (!used.contains(sub) && longer.contains(sub)) {
+                totalCommon += n;
+                used.add(sub);
+                i += n;
+            } else i++;
+        }
+        return Math.min(1.0, (double) totalCommon * 2 / (a.length() + b.length()));
+    }
+
+    private static final double KNOWLEDGE_THRESHOLD = 0.90;
+
+    public MatchKnowledgeVO matchKnowledge(String stem) {
+        MatchKnowledgeVO vo = new MatchKnowledgeVO();
+        vo.setMatched(false);
+        vo.setScore(0.0);
+        if (stem == null || stem.trim().isEmpty()) return vo;
+        MatchResult mr = matchQuestion(stem);
+        if (mr != null && mr.score >= KNOWLEDGE_THRESHOLD) {
+            vo.setMatched(true);
+            vo.setScore(mr.score);
+            vo.setQuestionId(mr.question.getId());
+            vo.setKnowledgePoint(mr.question.getKnowledgePoint() != null
+                    ? mr.question.getKnowledgePoint()
+                    : fallbackKnowledge(mr.question));
+            vo.setAnswer(mr.question.getAnswer());
+            vo.setAnalysis(mr.question.getAnalysis());
+            vo.setErrorAnalysis(buildErrorAnalysis(mr.question));
+            vo.setSolutionLogic(buildKnowledgeSolution(mr.question));
+        }
+        return vo;
+    }
+
+    public Map<String, MatchKnowledgeVO> matchKnowledgeBatch(List<String> stems) {
+        Map<String, MatchKnowledgeVO> map = new LinkedHashMap<>();
+        if (stems == null || stems.isEmpty()) return map;
+        List<ExamQuestion> examBank = examQuestionMapper.selectList(
+                new LambdaQueryWrapper<ExamQuestion>().eq(ExamQuestion::getIsPublic, 1));
+        List<MatchResult> cache = new ArrayList<>();
+        for (ExamQuestion eq : examBank) {
+            QuestionVO qvo = buildVO(eq);
+            cache.add(new MatchResult(qvo, 0));
+        }
+        for (String stem : stems) {
+            if (map.containsKey(stem)) continue;
+            String target = normalize(stem);
+            MatchResult best = null;
+            if (!target.isEmpty()) {
+                for (MatchResult mr0 : cache) {
+                    String bankText = normalize((mr0.question.getTitle() == null ? "" : mr0.question.getTitle())
+                            + " " + (mr0.question.getContent() == null ? "" : mr0.question.getContent())
+                            + " " + (mr0.question.getAnalysis() == null ? "" : mr0.question.getAnalysis()));
+                    if (bankText.isEmpty()) continue;
+                    double j = jaccard(target, bankText);
+                    double l = commonSubRatio(target, bankText);
+                    double s = 0.55 * j + 0.45 * l;
+                    if (best == null || s > best.score) best = new MatchResult(mr0.question, s);
+                }
+            }
+            MatchKnowledgeVO vo = new MatchKnowledgeVO();
+            vo.setMatched(best != null && best.score >= KNOWLEDGE_THRESHOLD);
+            vo.setScore(best == null ? 0.0 : best.score);
+            if (best != null && best.score >= KNOWLEDGE_THRESHOLD) {
+                vo.setQuestionId(best.question.getId());
+                vo.setKnowledgePoint(best.question.getKnowledgePoint() != null
+                        ? best.question.getKnowledgePoint()
+                        : fallbackKnowledge(best.question));
+                vo.setAnswer(best.question.getAnswer());
+                vo.setAnalysis(best.question.getAnalysis());
+                vo.setErrorAnalysis(buildErrorAnalysis(best.question));
+                vo.setSolutionLogic(buildKnowledgeSolution(best.question));
+            }
+            map.put(stem, vo);
+        }
+        return map;
+    }
+
+    private String fallbackKnowledge(QuestionVO q) {
+        if (q == null) return "综合考点";
+        String base = q.getCategory() != null ? q.getCategory() : "";
+        if (!base.isEmpty()) return base + "核心考点与题型套路";
+        String content = q.getContent() != null ? q.getContent() : "";
+        String title = q.getTitle() != null ? q.getTitle() : "";
+        String t = (title + content).toLowerCase(Locale.ROOT);
+        if (t.contains("x²") || t.contains("一元二次")) return "一元二次方程的求解与图像性质";
+        if (t.contains("数列") || t.contains("等差") || t.contains("等比")) return "数列通项公式与前n项和";
+        if (t.contains("函数") || t.contains("f(x)")) return "函数定义域、值域与最值";
+        if (t.contains("概率") || t.contains("随机")) return "古典概型与条件概率";
+        if (t.contains("双曲线") || t.contains("椭圆") || t.contains("抛物线")) return "圆锥曲线定义与几何性质";
+        if (t.contains("导数") || t.contains("切线")) return "导数的几何意义与单调区间";
+        if (t.contains("向量")) return "向量的数量积与坐标运算";
+        return "综合客观题高频考点";
+    }
+
+    private String buildErrorAnalysis(QuestionVO q) {
+        if (q == null) return "";
+        StringBuilder sb = new StringBuilder();
+        sb.append("本题易错点集中在以下环节：");
+        if (q.getAnalysis() != null && !q.getAnalysis().isEmpty()) {
+            sb.append("① ");
+            String a = q.getAnalysis().length() > 80 ? q.getAnalysis().substring(0, 80) + "..." : q.getAnalysis();
+            sb.append(a).append("；");
+        }
+        sb.append("② 极易混淆概念、审题不清导致漏看限定条件；");
+        sb.append("③ 计算过程中符号、系数、下标容易抄错；");
+        sb.append("④ 做完后通常缺少回代检验环节，使可避免的错误残留。");
+        String kp = q.getKnowledgePoint() != null ? q.getKnowledgePoint() : fallbackKnowledge(q);
+        sb.append(" 请强化对【").append(kp).append("】的系统性回顾与针对练习。");
+        return sb.toString();
+    }
+
+    private String buildKnowledgeSolution(QuestionVO q) {
+        if (q == null) return "① 审题定位 ② 回忆考点 ③ 选项排除 ④ 正确回代 ⑤ 最终确认";
+        StringBuilder sb = new StringBuilder();
+        sb.append("① 快速定位题型：").append(q.getCategory() != null ? q.getCategory() : "客观题")
+                .append("，核心考点：").append(q.getKnowledgePoint() != null ? q.getKnowledgePoint() : fallbackKnowledge(q)).append("；");
+        sb.append("② 回顾对应知识点的标准解题套路与二级结论；");
+        sb.append("③ 代入选项/特值，排除明显错误分支；");
+        if (q.getAnswer() != null) {
+            sb.append("④ 标准答案为 ").append(q.getAnswer()).append("，将其回代题干条件验证成立；");
+        }
+        if (q.getAnalysis() != null && !q.getAnalysis().isEmpty()) {
+            sb.append("⑤ 精析要点：").append(q.getAnalysis().length() > 60 ? q.getAnalysis().substring(0, 60) + "..." : q.getAnalysis()).append("。");
+        } else {
+            sb.append("⑤ 整体逻辑自洽，结果唯一。");
+        }
+        return sb.toString();
     }
 }

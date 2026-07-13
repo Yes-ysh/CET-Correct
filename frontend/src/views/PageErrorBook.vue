@@ -90,13 +90,22 @@
                   错误{{ eq.errorCount }}次
                 </span>
                 <span class="px-3 py-1 text-xs rounded-full bg-primary-light text-primary">
-                  {{ eq.question?.category || '其他' }}
+                  {{ eq.question?.category || eq.category || '其他' }}
                 </span>
                 <span class="px-3 py-1 text-xs rounded-full bg-gray-100 text-gray-500">
-                  {{ eq.question?.source || '专项练习' }}
+                  {{ eq.question?.source || eq.source || '专项练习' }}
                 </span>
               </div>
-              <span class="text-xs text-gray-400">{{ eq.lastErrorAt }} 做错</span>
+              <div class="flex items-center gap-4">
+                <span class="text-xs text-gray-400">{{ eq.lastErrorAt }} 做错</span>
+                <button
+                  class="w-8 h-8 rounded-xl text-gray-400 hover:text-danger hover:bg-danger/10 transition-colors"
+                  title="删除该错题"
+                  @click="deleteErrorQuestion(eq)"
+                >
+                  <i class="fas fa-trash-alt"></i>
+                </button>
+              </div>
             </div>
             <div class="text-sm mb-4 line-clamp-2 text-gray-700">
               {{ eq.question?.title || eq.question?.content || '题目内容' }}
@@ -144,24 +153,32 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
-import { getErrorQuestionPage, exportErrorBook, generateErrorQuiz, errorBookRouter, type ErrorQuestion } from '@/api/errorQuestion'
+import {
+  getErrorQuestionPage,
+  exportErrorBook,
+  generateErrorQuiz,
+  errorBookRouter,
+  removeErrorQuestion,
+  getErrorStats,
+  type ErrorQuestion
+} from '@/api/errorQuestion'
 
 const appStore = useAppStore()
 
-const activeCategory = ref('all')
+const activeCategory = ref<'all' | 'objective' | 'essay' | 'translation' | 'frequent'>('all')
 const categories = ref([
-  { key: 'all', label: '全部错题', count: 128 },
-  { key: 'objective', label: '客观题', count: 96 },
-  { key: 'essay', label: '作文', count: 12 },
-  { key: 'translation', label: '翻译', count: 20 },
-  { key: 'frequent', label: '高频错题', count: 32 }
+  { key: 'all' as const, label: '全部错题', count: 0 },
+  { key: 'objective' as const, label: '客观题', count: 0 },
+  { key: 'essay' as const, label: '作文', count: 0 },
+  { key: 'translation' as const, label: '翻译', count: 0 },
+  { key: 'frequent' as const, label: '高频错题', count: 0 }
 ])
 
 const filters = reactive({
-  examType: '',
-  category: '',
-  errorCount: '',
-  keyword: ''
+  examType: '' as '' | 1 | 2,
+  category: '' as string,
+  errorCount: '' as '' | 1 | 2 | 3,
+  keyword: '' as string
 })
 
 const errorList = ref<ErrorQuestion[]>([])
@@ -170,7 +187,7 @@ const page = reactive({ current: 1, size: 10, total: 0, pages: 0 })
 const visiblePages = computed(() => {
   const result: (number | string)[] = []
   const current = page.current
-  const pages = Math.ceil(page.total / page.size) || 10
+  const pages = Math.ceil(page.total / page.size) || 1
   if (pages <= 7) {
     for (let i = 1; i <= pages; i++) result.push(i)
   } else {
@@ -197,6 +214,20 @@ function getErrorCountClass(count: number) {
   return 'px-3 py-1 text-xs rounded-full bg-primary/10 text-primary'
 }
 
+async function loadStats() {
+  try {
+    const res = await getErrorStats()
+    if (res.data) {
+      categories.value.forEach(c => {
+        const raw = (res.data as Record<string, unknown>)[c.key]
+        c.count = typeof raw === 'number' ? raw : 0
+      })
+    }
+  } catch (e) {
+    console.error(e)
+  }
+}
+
 async function loadData() {
   try {
     const res = await getErrorQuestionPage({
@@ -205,11 +236,12 @@ async function loadData() {
       category: filters.category || undefined,
       examType: filters.examType ? Number(filters.examType) : undefined,
       errorCount: filters.errorCount ? Number(filters.errorCount) : undefined,
-      keyword: filters.keyword || undefined
+      keyword: filters.keyword || undefined,
+      activeCategory: activeCategory.value
     })
     if (res.data) {
       errorList.value = res.data.records
-      page.total = Number(res.data.total) || 128
+      page.total = Number(res.data.total) || 0
     }
   } catch (e) {
     console.error(e)
@@ -233,6 +265,25 @@ function retryQuestion(eq: ErrorQuestion) {
   appStore.setCurrentPage('page10')
 }
 
+async function deleteErrorQuestion(eq: ErrorQuestion) {
+  const title = eq.question?.title || eq.question?.content || '该错题'
+  const shortTitle = String(title).length > 20 ? String(title).slice(0, 20) + '…' : title
+  const ok = window.confirm(`确认删除错题「${shortTitle}」吗？删除后将从错题本移除，且无法撤销。`)
+  if (!ok) return
+  try {
+    await removeErrorQuestion(eq.id)
+    await Promise.all([loadData(), loadStats()])
+    const toast = document.createElement('div')
+    toast.textContent = '已删除该错题'
+    toast.className = 'fixed top-24 left-1/2 -translate-x-1/2 bg-gray-800 text-white px-5 py-2.5 rounded-xl shadow-lg z-[10000] text-sm'
+    document.body.appendChild(toast)
+    setTimeout(() => toast.remove(), 1800)
+  } catch (e) {
+    console.error(e)
+    alert('删除错题失败，请稍后再试')
+  }
+}
+
 async function handleExport() {
   try {
     const res = await exportErrorBook()
@@ -251,6 +302,7 @@ async function handleGenerateQuiz() {
   }
 }
 
-onMounted(loadData)
+onMounted(() => { loadStats(); loadData() })
 watch(filters, () => { page.current = 1; loadData() }, { deep: true })
+watch(activeCategory, () => { page.current = 1; loadData() })
 </script>

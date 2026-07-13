@@ -47,3 +47,17 @@ logging:
   level:
     com.cet.correct: debug
     org.springframework.web: info
+
+baidu:
+  ocr:
+    api-key: "0dP3na2Vt0Rexadg8NcJsLM3"
+    secret-key: "iZEjveDCcdtR1Wu6COT9OmcmGqNuh6en"
+    paper-endpoint: "https://aip.baidubce.com/rest/2.0/ocr/v1/paper_cut_edu"
+    token-endpoint: "https://aip.baidubce.com/oauth/2.0/token"
+    language-type: "CHN_ENG"
+    detect-direction: true
+    words-type: "handprint_mix"
+    splice-text: true
+    enhance: true
+    connect-timeout-ms: 10000
+    read-timeout-ms: 60000

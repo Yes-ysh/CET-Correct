@@ -364,6 +364,134 @@
         </div>
       </div>
 
+      <!-- 识别+入库结果预览 -->
+      <div v-if="lastSavedQuestions.length > 0 || libraryUploading" class="bg-white rounded-card shadow-soft overflow-hidden mb-8">
+        <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
+          <div>
+            <div class="font-medium text-gray-800 text-lg">
+              <i class="fas fa-check-circle text-green-500 mr-2"></i>识别入库结果
+            </div>
+            <div v-if="lastUploadMessage" class="text-xs text-gray-500 mt-1">{{ lastUploadMessage }}</div>
+          </div>
+          <div class="flex items-center gap-3">
+            <div v-if="libraryUploading" class="text-sm text-primary">
+              <i class="fas fa-circle-notch fa-spin mr-2"></i>图片识别入库中...（{{ uploadProgress }} / {{ uploadTotal }}）
+            </div>
+            <button
+              class="border border-gray-200 bg-white px-4 py-2 rounded-xl text-xs hover:border-blue-500 hover:text-blue-600"
+              @click="lastSavedQuestions = []"
+              v-if="lastSavedQuestions.length > 0"
+            >
+              <i class="fas fa-eye-slash mr-1"></i>隐藏预览
+            </button>
+            <button
+              class="btn-primary px-4 py-2 rounded-xl text-xs"
+              @click="confirmSaveBatch"
+              :disabled="libraryUploading"
+              v-if="lastSavedQuestions.length > 0"
+            >
+              <i class="fas fa-save mr-1"></i>重新保存编辑项
+            </button>
+          </div>
+        </div>
+        <div class="p-6 space-y-4">
+          <div
+            v-for="(q, qi) in lastSavedQuestions"
+            :key="q.id || 'tmp-' + qi"
+            class="border border-gray-100 rounded-2xl p-5 hover:border-blue-200 transition-colors bg-gray-50/30"
+          >
+            <div class="flex justify-between items-start mb-3">
+              <div class="flex items-center gap-3 flex-wrap">
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-primary text-white text-xs font-bold">{{ qi + 1 }}</span>
+                <select
+                  v-model="q.category"
+                  class="border border-gray-200 rounded-xl px-3 py-1.5 text-xs bg-white focus:outline-none focus:border-primary"
+                >
+                  <option value="仔细阅读">仔细阅读</option>
+                  <option value="信息匹配">信息匹配</option>
+                  <option value="选词填空">选词填空</option>
+                  <option value="听力">听力</option>
+                  <option value="翻译">翻译</option>
+                  <option value="作文">作文</option>
+                </select>
+                <span v-if="q.score" class="px-3 py-1 bg-purple-50 text-purple-600 rounded-xl text-xs">{{ q.score }} 分</span>
+                <span v-if="q.id" class="px-3 py-1 bg-green-50 text-green-600 rounded-xl text-xs">
+                  <i class="fas fa-save mr-1"></i>已入库 id={{ q.id }}
+                </span>
+                <span v-else class="px-3 py-1 bg-orange-50 text-orange-600 rounded-xl text-xs">待入库</span>
+              </div>
+              <div class="flex gap-2">
+                <select
+                  v-model="q.difficulty"
+                  class="border border-gray-200 rounded-xl px-3 py-1.5 text-xs bg-white focus:outline-none focus:border-primary"
+                >
+                  <option :value="1">简单</option>
+                  <option :value="2">中等</option>
+                  <option :value="3">困难</option>
+                </select>
+                <button
+                  class="border border-red-200 text-red-500 px-3 py-1.5 rounded-xl text-xs hover:bg-red-50"
+                  @click="removeFromSavedList(qi)"
+                >
+                  <i class="fas fa-trash mr-1"></i>移除
+                </button>
+              </div>
+            </div>
+            <div class="space-y-3 text-sm">
+              <div>
+                <label class="text-xs text-gray-500 block mb-1.5">题面（首行作标题，其余为内容）</label>
+                <textarea
+                  v-model="q.content"
+                  rows="4"
+                  class="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:border-primary"
+                  placeholder="完整题干 / 文章 / 翻译原文 / 作文题..."
+                ></textarea>
+              </div>
+              <div>
+                <label class="text-xs text-gray-500 block mb-1.5">选项（每行一条，或用竖线 | 分隔）</label>
+                <textarea
+                  v-model="q.options"
+                  rows="3"
+                  class="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:border-primary"
+                  placeholder="A) ...&#10;B) ...&#10;C) ...&#10;D) ..."
+                ></textarea>
+              </div>
+              <div class="grid grid-cols-2 gap-4">
+                <div>
+                  <label class="text-xs text-gray-500 block mb-1.5">标准答案</label>
+                  <input
+                    type="text"
+                    v-model="q.answer"
+                    class="w-full border border-gray-200 rounded-xl px-4 py-2 text-sm bg-white focus:outline-none focus:border-primary"
+                    placeholder="如：B / H / 范文参考"
+                  />
+                </div>
+                <div>
+                  <label class="text-xs text-gray-500 block mb-1.5">知识点/来源</label>
+                  <input
+                    type="text"
+                    :value="q.knowledgePoint || q.source || ''"
+                    @input="onKpSrcInput($event, q)"
+                    @blur="syncKpSrc($event, q)"
+                    class="w-full border border-gray-200 rounded-xl px-4 py-2 text-sm bg-white focus:outline-none focus:border-primary"
+                    placeholder="如：细节题 / 主旨题 / 2024年12月六级真题"
+                  />
+                </div>
+              </div>
+              <div>
+                <label class="text-xs text-gray-500 block mb-1.5">题目解析</label>
+                <textarea
+                  v-model="q.analysis"
+                  rows="2"
+                  class="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:border-primary"
+                  placeholder="解题思路、易错点、参考范文等..."
+                ></textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- 个人素材库 -->
       <div class="bg-white rounded-card shadow-soft overflow-hidden">
         <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
@@ -426,13 +554,17 @@
                 >{{ statusText[item.status] }}</span>
               </td>
               <td class="px-6 py-4 text-sm">
-                <button v-if="item.status === 'rejected'" class="text-primary hover:underline mr-4 font-medium">查看原因</button>
-                <button v-else class="text-primary hover:underline mr-4 font-medium">查看</button>
+                <button v-if="item.status === 'rejected'" class="text-primary hover:underline mr-4 font-medium" @click="viewMaterial(item)">查看原因</button>
+                <button v-else class="text-primary hover:underline mr-4 font-medium" @click="viewMaterial(item)">查看</button>
                 <button
                   v-if="item.status === 'rejected'"
-                  class="text-warning hover:underline"
+                  class="text-warning hover:underline mr-4"
+                  @click="editMaterial(item)"
                 >修改重提</button>
-                <button v-else class="text-gray-500 hover:text-primary">编辑</button>
+                <button v-else class="text-gray-500 hover:text-primary mr-4" @click="editMaterial(item)">编辑</button>
+                <button class="text-red-500 hover:text-red-700" @click="deleteMaterial(item)">
+                  <i class="fas fa-trash mr-1"></i>删除
+                </button>
               </td>
             </tr>
           </tbody>
@@ -908,12 +1040,48 @@
         </section>
       </div>
     </div>
+
+    <!-- 隐藏的文件选择器 -->
+    <input
+      ref="imgFileInput"
+      type="file"
+      accept="image/*"
+      multiple
+      class="hidden"
+      @change="onImageFilesSelected"
+    />
+    <input
+      ref="docFileInput"
+      type="file"
+      accept=".pdf,.doc,.docx,.txt"
+      multiple
+      class="hidden"
+      @change="onDocFilesSelected"
+    />
+    <input
+      ref="cameraFileInput"
+      type="file"
+      accept="image/*"
+      capture="environment"
+      class="hidden"
+      @change="onCameraFileSelected"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
-import { getComposeQuestionPage, type Question } from '@/api/question'
+import {
+  getComposeQuestionPage,
+  getMyUploaded,
+  saveQuestion,
+  deleteQuestion,
+  getQuestion,
+  uploadQuestionImage,
+  uploadQuestionDocFile,
+  batchSaveQuestions,
+  type Question
+} from '@/api/question'
 import { composeManualPaper } from '@/api/paper'
 
 function toast(msg: string) {
@@ -933,10 +1101,7 @@ const tabs = [
 const activeTab = ref('question')
 
 // ========== 子模块1：线上题库 ==========
-// 双模式：list 试卷列表（默认）、exam 答题模式
 const examMode = ref<'list' | 'exam'>('list')
-
-// 分类
 const activeCategory = ref('all')
 const paperCategories = [
   { key: 'cet', label: '四六级', count: 56 },
@@ -945,8 +1110,6 @@ const paperCategories = [
   { key: 'toefl', label: '托福', count: 15 },
   { key: 'special', label: '专项训练', count: 15 }
 ]
-
-// 筛选
 const filterExamType = ref('')
 const filterYear = ref('')
 const filterQType = ref('')
@@ -982,74 +1145,41 @@ interface PaperItem {
 
 const papers = ref<PaperItem[]>([
   {
-    id: 1,
-    category: 'cet',
-    examType: '四六级',
-    year: '2024',
-    qtype: '真题',
-    status: 'doing',
-    title: '2024年12月大学英语六级真题',
-    updateText: '最近更新',
+    id: 1, category: 'cet', examType: '四六级', year: '2024', qtype: '真题', status: 'doing',
+    title: '2024年12月大学英语六级真题', updateText: '最近更新',
     tags: [
       { text: '真题', style: 'bg-blue-50 text-blue-600' },
       { text: '英语六级', style: 'bg-gray-100 text-gray-600' },
       { text: '120分钟', style: 'bg-gray-100 text-gray-600' }
     ],
-    borderColor: '#3B82F6',
-    coverGradient: 'linear-gradient(135deg,#3B82F6,#93C5FD)',
-    coverIcon: 'fas fa-book',
-    coverLabel1: 'CET-6',
-    coverLabel2: '2024',
-    stat1: { label: '题数', value: 30 },
-    stat2: { label: '总分', value: 710 },
-    stat3: { label: '练习人数', value: 5234 },
-    stat4: { label: '正确率', value: '72%' },
-    progress: 72,
-    statusBtn: '继续考试',
-    secondaryBtn: '查看详情'
+    borderColor: '#3B82F6', coverGradient: 'linear-gradient(135deg,#3B82F6,#93C5FD)',
+    coverIcon: 'fas fa-book', coverLabel1: 'CET-6', coverLabel2: '2024',
+    stat1: { label: '题数', value: 30 }, stat2: { label: '总分', value: 710 },
+    stat3: { label: '练习人数', value: 5234 }, stat4: { label: '正确率', value: '72%' },
+    progress: 72, statusBtn: '继续考试', secondaryBtn: '查看详情'
   },
   {
-    id: 2,
-    category: 'cet',
-    examType: '四六级',
-    year: '2024',
-    qtype: '模拟题',
-    status: 'done',
-    title: '2024年6月大学英语四级考试真题',
-    updateText: '',
+    id: 2, category: 'cet', examType: '四六级', year: '2024', qtype: '模拟题', status: 'done',
+    title: '2024年6月大学英语四级考试真题', updateText: '',
     tags: [
       { text: '已完成', style: 'bg-green-50 text-green-600' },
       { text: '模拟题', style: 'bg-gray-100 text-gray-600' }
     ],
-    borderColor: '#22C55E',
-    coverGradient: 'linear-gradient(135deg,#4ADE80,#86EFAC)',
-    coverIcon: 'fas fa-file-lines',
-    coverLabel1: 'CET-4',
-    coverLabel2: '2024',
-    stat1: { label: '题数', value: 30 },
-    stat2: { label: '时间', value: '120分钟' },
-    stat3: { label: '练习', value: '3260人' },
-    stat4: { label: '正确率', value: '85%' },
+    borderColor: '#22C55E', coverGradient: 'linear-gradient(135deg,#4ADE80,#86EFAC)',
+    coverIcon: 'fas fa-file-lines', coverLabel1: 'CET-4', coverLabel2: '2024',
+    stat1: { label: '题数', value: 30 }, stat2: { label: '时间', value: '120分钟' },
+    stat3: { label: '练习', value: '3260人' }, stat4: { label: '正确率', value: '85%' },
     statusBtn: '重新练习'
   },
   {
-    id: 3,
-    category: 'kaoyan',
-    examType: '考研',
-    year: '2025',
-    qtype: '真题',
-    status: 'none',
-    title: '2025考研英语专项训练卷',
-    updateText: '',
+    id: 3, category: 'kaoyan', examType: '考研', year: '2025', qtype: '真题', status: 'none',
+    title: '2025考研英语专项训练卷', updateText: '',
     tags: [
       { text: '专项训练', style: 'bg-gray-100 text-gray-600' },
       { text: '困难', style: 'bg-gray-100 text-gray-600' }
     ],
-    borderColor: '#FB923C',
-    coverGradient: 'linear-gradient(135deg,#FB923C,#FDBA74)',
-    coverIcon: 'fas fa-graduation-cap',
-    coverLabel1: '考研英语',
-    coverLabel2: '2025',
+    borderColor: '#FB923C', coverGradient: 'linear-gradient(135deg,#FB923C,#FDBA74)',
+    coverIcon: 'fas fa-graduation-cap', coverLabel1: '考研英语', coverLabel2: '2025',
     simpleDesc: '共50题 &nbsp;&nbsp; 90分钟 &nbsp;&nbsp; 未开始',
     statusBtn: '开始考试'
   }
@@ -1057,78 +1187,46 @@ const papers = ref<PaperItem[]>([
 
 const filteredPapers = computed(() => {
   let list = papers.value
-  if (activeCategory.value !== 'all') {
-    list = list.filter(p => p.category === activeCategory.value)
-  }
-  if (filterExamType.value) {
-    list = list.filter(p => p.examType === filterExamType.value)
-  }
-  if (filterYear.value) {
-    list = list.filter(p => p.year === filterYear.value)
-  }
-  if (filterQType.value) {
-    list = list.filter(p => p.qtype === filterQType.value)
-  }
-  if (filterStatus.value) {
-    list = list.filter(p => p.status === filterStatus.value)
-  }
+  if (activeCategory.value !== 'all') list = list.filter(p => p.category === activeCategory.value)
+  if (filterExamType.value) list = list.filter(p => p.examType === filterExamType.value)
+  if (filterYear.value) list = list.filter(p => p.year === filterYear.value)
+  if (filterQType.value) list = list.filter(p => p.qtype === filterQType.value)
+  if (filterStatus.value) list = list.filter(p => p.status === filterStatus.value)
   if (filterKeyword.value.trim()) {
     const kw = filterKeyword.value.trim().toLowerCase()
     list = list.filter(p => p.title.toLowerCase().includes(kw))
   }
   return list
 })
-
 function startExam(paper: PaperItem) {
   currentPaper.title = paper.title
   examMode.value = 'exam'
 }
+function backToPaperList() { examMode.value = 'list' }
 
-function backToPaperList() {
-  examMode.value = 'list'
-}
-
-// 答题模式状态
-const currentPaper = reactive({
-  title: '2024年12月大学英语六级真题'
-})
+const currentPaper = reactive({ title: '2024年12月大学英语六级真题' })
 const timer = ref(25 * 60 + 18)
 let timerInterval: any = null
 
 const currentQuestions = ref([
-  {
-    id: 1,
-    num: 46,
-    stem: 'What is the main idea of the first paragraph?',
-    options: [
-      'Traditional classrooms have been completely replaced by online learning.',
-      'Digital transformation has greatly changed higher education delivery.',
-      'Online courses are more expensive than traditional education.',
-      'Most students prefer face-to-face learning environments.'
-    ]
-  },
-  {
-    id: 2,
-    num: 47,
-    stem: 'According to proponents, what is a key advantage of digital learning tools?',
-    options: [
-      'They guarantee higher test scores.',
-      'They reduce the cost of education significantly.',
-      'They allow students to learn at their own pace.',
-      'They eliminate the need for teachers entirely.'
-    ]
-  },
-  {
-    id: 3,
-    num: 48,
-    stem: 'What do critics say about fully online courses?',
-    options: [
-      'They are too expensive for most students.',
-      'Students score 5-10% lower on standardized tests.',
-      'They offer too much flexibility.',
-      'They have outdated course materials.'
-    ]
-  }
+  { id: 1, num: 46, stem: 'What is the main idea of the first paragraph?', options: [
+    'Traditional classrooms have been completely replaced by online learning.',
+    'Digital transformation has greatly changed higher education delivery.',
+    'Online courses are more expensive than traditional education.',
+    'Most students prefer face-to-face learning environments.'
+  ]},
+  { id: 2, num: 47, stem: 'According to proponents, what is a key advantage of digital learning tools?', options: [
+    'They guarantee higher test scores.',
+    'They reduce the cost of education significantly.',
+    'They allow students to learn at their own pace.',
+    'They eliminate the need for teachers entirely.'
+  ]},
+  { id: 3, num: 48, stem: 'What do critics say about fully online courses?', options: [
+    'They are too expensive for most students.',
+    'Students score 5-10% lower on standardized tests.',
+    'They offer too much flexibility.',
+    'They have outdated course materials.'
+  ]}
 ])
 const currentQuestionIndex = ref(0)
 const answers = reactive<Record<number, number>>({ 1: 1 })
@@ -1139,37 +1237,20 @@ function formatTime(sec: number) {
   const s = (sec % 60).toString().padStart(2, '0')
   return `${m}:${s}`
 }
-
-function selectOption(qid: number, optIdx: number) {
-  answers[qid] = optIdx
-}
-
-function prevQuestion() {
-  if (currentQuestionIndex.value > 0) currentQuestionIndex.value--
-}
-function nextQuestion() {
-  if (currentQuestionIndex.value < currentQuestions.value.length - 1) currentQuestionIndex.value++
-}
-function jumpToQuestion(idx: number) {
-  if (idx >= 0 && idx < currentQuestions.value.length) {
-    currentQuestionIndex.value = idx
-  }
-}
+function selectOption(qid: number, optIdx: number) { answers[qid] = optIdx }
+function prevQuestion() { if (currentQuestionIndex.value > 0) currentQuestionIndex.value-- }
+function nextQuestion() { if (currentQuestionIndex.value < currentQuestions.value.length - 1) currentQuestionIndex.value++ }
+function jumpToQuestion(idx: number) { if (idx >= 0 && idx < currentQuestions.value.length) currentQuestionIndex.value = idx }
 function getAnswerCardClass(idx: number) {
   const q = currentQuestions.value[idx]
   if (!q) return 'bg-white border border-gray-200 text-gray-600 hover:border-primary'
   if (answers[q.id] !== undefined) {
-    if (idx === currentQuestionIndex.value) {
-      return 'bg-primary text-white shadow-md ring-2 ring-primary/30'
-    }
+    if (idx === currentQuestionIndex.value) return 'bg-primary text-white shadow-md ring-2 ring-primary/30'
     return 'bg-primary text-white shadow-sm'
   }
-  if (idx === currentQuestionIndex.value) {
-    return 'bg-white border-2 border-primary text-primary'
-  }
+  if (idx === currentQuestionIndex.value) return 'bg-white border-2 border-primary text-primary'
   return 'bg-white border border-gray-200 text-gray-600 hover:border-primary'
 }
-
 const answeredCount = computed(() => currentQuestions.value.filter(q => answers[q.id] !== undefined).length)
 
 function handleSubmit() {
@@ -1178,25 +1259,171 @@ function handleSubmit() {
   }
 }
 
-onMounted(() => {
-  timerInterval = setInterval(() => {
-    if (timer.value > 0) timer.value--
-  }, 1000)
-})
-onUnmounted(() => {
-  if (timerInterval) clearInterval(timerInterval)
-})
-
 // ========== 子模块2：试题入库 ==========
 const uploadChannels = [
-  { key: 'image', title: '图片批量入库', desc: '上传试卷图片，OCR自动识别拆分', icon: 'fas fa-file-image' },
-  { key: 'doc', title: '文档导入入库', desc: '支持Word/PDF文档模板解析', icon: 'fas fa-file-word' },
-  { key: 'manual', title: '手动单题录入', desc: '表单填写单道试题详细信息', icon: 'fas fa-edit' },
-  { key: 'camera', title: '拍照快速入库', desc: '即时拍摄单题快速上传识别', icon: 'fas fa-camera' }
+  { key: 'image', title: '图片批量入库', desc: '上传试卷图片，OCR自动识别拆分+直接入库', icon: 'fas fa-file-image' },
+  { key: 'doc', title: '文档导入入库', desc: '支持Word/PDF文档模板解析+直接入库', icon: 'fas fa-file-word' },
+  { key: 'manual', title: '手动单题录入', desc: '表单填写单道试题详细信息（可编辑识别结果）', icon: 'fas fa-edit' },
+  { key: 'camera', title: '拍照快速入库', desc: '即时拍摄单题快速上传识别+自动入库', icon: 'fas fa-camera' }
 ]
+const imgFileInput = ref<HTMLInputElement | null>(null)
+const docFileInput = ref<HTMLInputElement | null>(null)
+const cameraFileInput = ref<HTMLInputElement | null>(null)
+const libraryUploading = ref(false)
+const uploadProgress = ref(0)
+const uploadTotal = ref(0)
+const lastUploadMessage = ref('')
+const lastSavedQuestions = ref<Question[]>([])
+
 function handleUpload(key: string) {
-  const ch = uploadChannels.find(c => c.key === key)
-  toast(`【${ch?.title}】功能开发中，敬请期待`)
+  if (key === 'image') imgFileInput.value?.click()
+  else if (key === 'camera') cameraFileInput.value?.click()
+  else if (key === 'doc') docFileInput.value?.click()
+  else if (key === 'manual') {
+    const empty: Question = {
+      id: 0 as any, type: 'reading', category: '仔细阅读', examType: 2, title: '', knowledgePoint: '',
+      content: '', options: '', answer: '', analysis: '', difficulty: 2,
+      source: '手动录入', score: 14.2, status: 1, userId: 1
+    }
+    lastSavedQuestions.value = [empty, ...lastSavedQuestions.value]
+    toast('已新增一道空白题卡片，请填写后点击【重新保存编辑项】')
+  }
+}
+
+async function onImageFilesSelected(e: Event) {
+  const files = (e.target as HTMLInputElement).files
+  if (!files || files.length === 0) return
+  await runMultiImageUpload(Array.from(files), 'image')
+  ;(e.target as HTMLInputElement).value = ''
+}
+
+async function onCameraFileSelected(e: Event) {
+  const files = (e.target as HTMLInputElement).files
+  if (!files || files.length === 0) return
+  await runMultiImageUpload([files[0]], 'camera')
+  ;(e.target as HTMLInputElement).value = ''
+}
+
+async function onDocFilesSelected(e: Event) {
+  const files = (e.target as HTMLInputElement).files
+  if (!files || files.length === 0) return
+  libraryUploading.value = true
+  uploadTotal.value = files.length
+  uploadProgress.value = 0
+  let totalAdded = 0
+  const merged: Question[] = []
+  try {
+    for (let i = 0; i < files.length; i++) {
+      uploadProgress.value = i + 1
+      const f = files[i]
+      try {
+        const res = await uploadQuestionDocFile(f)
+        lastUploadMessage.value = res.message || ''
+        if (res.data?.savedQuestions?.length) {
+          merged.push(...res.data.savedQuestions as Question[])
+          totalAdded += res.data.savedQuestions.length
+        }
+        toast(`${f.name}：${res.data?.message || res.message || '解析完成'}`)
+      } catch (err: any) {
+        toast(`${f.name} 上传失败：${err?.message || err}`)
+      }
+    }
+    if (merged.length) {
+      lastSavedQuestions.value = [...merged, ...lastSavedQuestions.value]
+      prependToMaterials(merged)
+      toast(`文档批量入库完成：共新增入库 ${totalAdded} 道题目`)
+    }
+  } finally {
+    libraryUploading.value = false
+    uploadProgress.value = 0
+    uploadTotal.value = 0
+  }
+}
+
+async function runMultiImageUpload(files: File[], mode: 'image' | 'camera') {
+  libraryUploading.value = true
+  uploadTotal.value = files.length
+  uploadProgress.value = 0
+  let totalAdded = 0
+  const merged: Question[] = []
+  try {
+    for (let i = 0; i < files.length; i++) {
+      uploadProgress.value = i + 1
+      const f = files[i]
+      try {
+        const res = await uploadQuestionImage(f)
+        lastUploadMessage.value = res.message || ''
+        if (res.data?.savedQuestions?.length) {
+          merged.push(...res.data.savedQuestions as Question[])
+          totalAdded += res.data.savedQuestions.length
+        }
+        toast(`${mode === 'camera' ? '拍照' : '图片'}识别：${res.data?.message || res.message || '完成'}`)
+      } catch (err: any) {
+        toast(`${f.name} 识别失败：${err?.message || err}`)
+      }
+    }
+    if (merged.length) {
+      lastSavedQuestions.value = [...merged, ...lastSavedQuestions.value]
+      prependToMaterials(merged)
+      toast(`${mode === 'camera' ? '拍照快速入库' : '图片批量入库'}完成：共识别入库 ${totalAdded} 道题目`)
+    } else {
+      toast('未识别出可入库题目，请检查图片清晰度或题目排版')
+    }
+  } finally {
+    libraryUploading.value = false
+    uploadProgress.value = 0
+    uploadTotal.value = 0
+  }
+}
+
+function removeFromSavedList(idx: number) {
+  lastSavedQuestions.value.splice(idx, 1)
+}
+
+function onKpSrcInput(e: Event, q: Question) {
+  const v = (e.target as HTMLInputElement).value
+  q.knowledgePoint = v
+  q.source = v
+}
+
+function syncKpSrc(e: Event, q: Question) {
+  const v = (e.target as HTMLInputElement).value
+  q.knowledgePoint = v
+  if (v && !q.source) q.source = v
+}
+
+async function confirmSaveBatch() {
+  if (lastSavedQuestions.value.length === 0) {
+    toast('暂无可保存项，请先上传图片或手动录入题目')
+    return
+  }
+  const payload: Partial<Question>[] = lastSavedQuestions.value.map(q => ({
+    ...q,
+    id: (q.id && q.id > 0) ? q.id : undefined,
+    title: q.title || firstLine(q.content || '', 220) || '未命名题目'
+  }))
+  libraryUploading.value = true
+  try {
+    const res = await batchSaveQuestions(payload)
+    if (res.data?.savedQuestions?.length) {
+      lastSavedQuestions.value = res.data.savedQuestions as Question[]
+      prependToMaterials(res.data.savedQuestions as Question[])
+    }
+    toast(res.message || `已批量保存 ${res.data?.count ?? payload.length} 道题目`)
+    await loadMyUploaded()
+  } catch (err: any) {
+    toast(`批量保存失败：${err?.message || err}`)
+  } finally {
+    libraryUploading.value = false
+  }
+}
+
+function firstLine(s: string, max: number): string {
+  if (!s) return ''
+  let t = s.trim()
+  const nl = t.indexOf('\n')
+  if (nl > 0) t = t.substring(0, nl)
+  return t.length <= max ? t : t.substring(0, max) + '...'
 }
 
 const statusFilters = [
@@ -1219,41 +1446,91 @@ const statusClass: Record<string, string> = {
   rejected: 'bg-danger/10 text-danger'
 }
 
-const materials = ref([
-  {
-    id: 1,
-    content: '56. What is the main reason for the decline of the world\'s coral reefs according to the passage?',
-    category: '仔细阅读',
-    submitTime: '2025-06-10 14:30',
-    status: 'pending'
-  },
-  {
-    id: 2,
-    content: '中国的茶文化源远流长，是中华民族传统文化的重要组成部分。',
-    category: '段落翻译',
-    submitTime: '2025-06-08 09:15',
-    status: 'approved'
-  },
-  {
-    id: 3,
-    content: '23. What does the woman suggest the man do to improve his presentation skills?',
-    category: '听力理解',
-    submitTime: '2025-06-05 16:42',
-    status: 'rejected'
+interface MaterialRow {
+  id: number
+  content: string
+  category: string
+  submitTime: string
+  status: 'pending' | 'approved' | 'rejected'
+  answer?: string
+  score?: number
+}
+const materials = ref<MaterialRow[]>([])
+
+function prependToMaterials(newItems: Question[]) {
+  const exist = new Set(materials.value.map(m => m.id))
+  const added: MaterialRow[] = newItems
+    .filter(q => q.id && !exist.has(q.id))
+    .map(questionToMaterial)
+  materials.value = [...added, ...materials.value]
+}
+
+function questionToMaterial(q: Question): MaterialRow {
+  const status: 'approved' | 'pending' = (q.status ?? 1) >= 1 ? 'approved' : 'pending'
+  return {
+    id: q.id,
+    content: (q.title || firstLine(q.content || '', 120) || '题目内容').replace(/\s+/g, ' '),
+    category: q.category || '未知',
+    submitTime: (q as any).createdAt ? new Date((q as any).createdAt).toLocaleString() : new Date().toLocaleString(),
+    status,
+    answer: q.answer || undefined,
+    score: q.score || undefined
   }
-])
+}
 
 const filteredMaterials = computed(() => {
   let list = materials.value
-  if (materialStatus.value !== 'all') {
-    list = list.filter(m => m.status === materialStatus.value)
-  }
+  if (materialStatus.value !== 'all') list = list.filter(m => m.status === materialStatus.value)
   if (materialKeyword.value.trim()) {
     const kw = materialKeyword.value.trim().toLowerCase()
-    list = list.filter(m => m.content.toLowerCase().includes(kw))
+    list = list.filter(m => m.content.toLowerCase().includes(kw)
+      || m.category.toLowerCase().includes(kw)
+      || (m.answer || '').toLowerCase().includes(kw))
   }
   return list
 })
+
+async function loadMyUploaded() {
+  try {
+    const res = await getMyUploaded()
+    if (res.code === 200 && res.data) {
+      materials.value = res.data.map(questionToMaterial)
+    }
+  } catch (e) {
+    console.error('加载我的题目失败', e)
+  }
+}
+
+async function viewMaterial(m: MaterialRow) {
+  try {
+    const found = lastSavedQuestions.value.find(q => q.id === m.id)
+    if (found) {
+      lastSavedQuestions.value = [found, ...lastSavedQuestions.value.filter(q => q.id !== m.id)]
+      toast('已加载到上方编辑卡：可修改后点击【重新保存编辑项】')
+      return
+    }
+    const detail = await getQuestion(m.id)
+    if (detail.data) {
+      lastSavedQuestions.value = [detail.data, ...lastSavedQuestions.value]
+      toast('已加载详情到上方编辑卡')
+    }
+  } catch (e) {
+    console.error(e)
+    toast('加载题目详情失败，请重试')
+  }
+}
+async function editMaterial(m: MaterialRow) { viewMaterial(m) }
+async function deleteMaterial(m: MaterialRow) {
+  if (!confirm(`确定要删除题目「${m.content.substring(0, 30)}${m.content.length > 30 ? '...' : ''}」吗？`)) return
+  try {
+    await deleteQuestion(m.id)
+    materials.value = materials.value.filter(x => x.id !== m.id)
+    lastSavedQuestions.value = lastSavedQuestions.value.filter(q => q.id !== m.id)
+    toast('已删除')
+  } catch (e: any) {
+    toast(`删除失败：${e?.message || e}`)
+  }
+}
 
 // ========== 子模块3：组卷配置 ==========
 const composeMode = ref('auto')
@@ -1262,7 +1539,6 @@ const paperConfig = reactive({
   examType: '六级',
   difficulty: '中等难度'
 })
-
 const questionTypes = reactive([
   { name: '听力理解', count: 25, perScore: 7.1, scoreText: '每题 7.1 分' },
   { name: '仔细阅读', count: 10, perScore: 14.2, scoreText: '每题 14.2 分' },
@@ -1271,26 +1547,17 @@ const questionTypes = reactive([
   { name: '翻译', count: 1, perScore: 106.5, scoreText: '106.5 分' },
   { name: '作文', count: 1, perScore: 106.5, scoreText: '106.5 分' }
 ])
-
-const totalScore = computed(() => {
-  return Number(questionTypes.reduce((sum, t) => sum + t.count * t.perScore, 0).toFixed(1))
-})
+const totalScore = computed(() => Number(questionTypes.reduce((sum, t) => sum + t.count * t.perScore, 0).toFixed(1)))
 
 const examPoints = ref(['细节题', '推理题', '主旨题', '态度题', '词汇题', '例证题'])
 const selectedPoints = ref(['细节题', '推理题', '主旨题'])
-
 function togglePoint(p: string) {
   const idx = selectedPoints.value.indexOf(p)
   if (idx >= 0) selectedPoints.value.splice(idx, 1)
   else selectedPoints.value.push(p)
 }
-
-function saveTemplate() {
-  toast('组卷模板已保存')
-}
-function reshuffle() {
-  toast('正在重新抽题...')
-}
+function saveTemplate() { toast('组卷模板已保存') }
+function reshuffle() { toast('正在重新抽题...') }
 function generatePaper() {
   const total = questionTypes.reduce((s, t) => s + t.count, 0)
   toast(`试卷「${paperConfig.title}」生成成功，共 ${total} 题`)
@@ -1298,7 +1565,6 @@ function generatePaper() {
 
 // ========== 手动选题模式 ==========
 const autoModeFirstEnter = ref(true)
-
 const manualExamType = ref<number>(2)
 const manualCategories = ref<string[]>(['仔细阅读'])
 const manualDifficulty = ref<string>('medium')
@@ -1310,16 +1576,9 @@ const manualDifficultyOptions = [
 const manualKnowledgePoints = ref(['细节题', '推理题', '主旨题', '态度题', '词汇题', '例证题'])
 const manualSelectedKnowledge = ref<string[]>(['细节题', '主旨题'])
 const manualKeyword = ref('')
-
 const manualQuestionList = ref<Question[]>([])
 const manualTotalCount = ref<number>(0)
-const manualPage = reactive({
-  current: 1,
-  size: 10,
-  total: 0,
-  pages: 0
-})
-
+const manualPage = reactive({ current: 1, size: 10, total: 0, pages: 0 })
 const manualSelectedQuestionIds = ref<number[]>([])
 const manualSelectedQuestions = computed<Question[]>(() => {
   const map = new Map<number, Question>()
@@ -1347,12 +1606,8 @@ async function loadManualQuestionPage(page: number = 1) {
       difficultyLevel: manualDifficulty.value,
       keyword: manualKeyword.value || undefined
     }
-    if (manualCategories.value.length > 0) {
-      params.categories = manualCategories.value
-    }
-    if (manualSelectedKnowledge.value.length > 0) {
-      params.knowledgeTag = manualSelectedKnowledge.value.join(',')
-    }
+    if (manualCategories.value.length > 0) params.categories = manualCategories.value
+    if (manualSelectedKnowledge.value.length > 0) params.knowledgeTag = manualSelectedKnowledge.value.join(',')
     const res = await getComposeQuestionPage(params)
     if (res.code === 200 && res.data) {
       manualQuestionList.value = res.data.page.records || []
@@ -1373,55 +1628,37 @@ const manualVisiblePages = computed(() => {
   const pages: (number | string)[] = []
   const curr = manualPage.current
   const total = manualPage.pages || 1
-  if (total <= 7) {
-    for (let i = 1; i <= total; i++) pages.push(i)
-  } else {
+  if (total <= 7) { for (let i = 1; i <= total; i++) pages.push(i) }
+  else {
     if (curr <= 4) {
       for (let i = 1; i <= 5; i++) pages.push(i)
-      pages.push('...')
-      pages.push(total)
+      pages.push('...'); pages.push(total)
     } else if (curr >= total - 3) {
-      pages.push(1)
-      pages.push('...')
+      pages.push(1); pages.push('...')
       for (let i = total - 4; i <= total; i++) pages.push(i)
     } else {
-      pages.push(1)
-      pages.push('...')
+      pages.push(1); pages.push('...')
       for (let i = curr - 1; i <= curr + 1; i++) pages.push(i)
-      pages.push('...')
-      pages.push(total)
+      pages.push('...'); pages.push(total)
     }
   }
   return pages
 })
 
-function isManualSelected(id: number) {
-  return manualSelectedQuestionIds.value.includes(id)
-}
-
-function addToManualPaper(q: Question) {
-  if (!isManualSelected(q.id)) {
-    manualSelectedQuestionIds.value.push(q.id)
-  }
-}
-
+function isManualSelected(id: number) { return manualSelectedQuestionIds.value.includes(id) }
+function addToManualPaper(q: Question) { if (!isManualSelected(q.id)) manualSelectedQuestionIds.value.push(q.id) }
 function removeFromManualPaper(id: number) {
   const idx = manualSelectedQuestionIds.value.indexOf(id)
   if (idx >= 0) manualSelectedQuestionIds.value.splice(idx, 1)
 }
-
 function batchAddAll() {
   let added = 0
   manualQuestionList.value.forEach(q => {
-    if (!isManualSelected(q.id)) {
-      manualSelectedQuestionIds.value.push(q.id)
-      added++
-    }
+    if (!isManualSelected(q.id)) { manualSelectedQuestionIds.value.push(q.id); added++ }
   })
   if (added > 0) toast(`已批量加入 ${added} 道题目`)
   else toast('当前页题目均已加入试卷')
 }
-
 function clearManualSelection() {
   if (manualSelectedQuestionIds.value.length === 0) return
   if (confirm('确定清空已选题目吗？')) {
@@ -1429,19 +1666,13 @@ function clearManualSelection() {
     toast('已清空已选题目')
   }
 }
-
 async function confirmGenerateManualPaper() {
-  if (manualSelectedQuestionIds.value.length === 0) {
-    toast('请先选择题目')
-    return
-  }
+  if (manualSelectedQuestionIds.value.length === 0) { toast('请先选择题目'); return }
   generatingManual.value = true
   try {
     const title = manualPaperTitle.value.trim() || `手动组卷 - ${new Date().toLocaleDateString()}`
     const res = await composeManualPaper({
-      title,
-      examType: manualExamType.value,
-      questionIds: manualSelectedQuestionIds.value
+      title, examType: manualExamType.value, questionIds: manualSelectedQuestionIds.value
     })
     if (res.code === 200 && res.data) {
       toast(`试卷「${res.data.paperName}」生成成功，共 ${res.data.questionCount} 题，总分 ${res.data.totalScore} 分`)
@@ -1453,9 +1684,7 @@ async function confirmGenerateManualPaper() {
   } catch (e) {
     console.error('生成试卷失败', e)
     toast('生成试卷失败，请稍后重试')
-  } finally {
-    generatingManual.value = false
-  }
+  } finally { generatingManual.value = false }
 }
 
 function parseOptions(optStr: string | undefined | null): string[] {
@@ -1464,8 +1693,16 @@ function parseOptions(optStr: string | undefined | null): string[] {
     const parsed = JSON.parse(optStr)
     if (Array.isArray(parsed)) return parsed
   } catch {}
+  if (optStr.includes('|')) return optStr.split('|').map(s => s.trim()).filter(Boolean)
   return optStr.split(/[,\n]/).map(s => s.trim()).filter(Boolean)
 }
+
+// ========== lifecycle ==========
+onMounted(() => {
+  timerInterval = setInterval(() => { if (timer.value > 0) timer.value-- }, 1000)
+  loadMyUploaded()
+})
+onUnmounted(() => { if (timerInterval) clearInterval(timerInterval) })
 </script>
 
 <style scoped>

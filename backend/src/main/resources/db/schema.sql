@@ -131,6 +131,11 @@ CREATE TABLE IF NOT EXISTS mistake_record (
     wrong_count     INT           DEFAULT 1,
     source          VARCHAR(100),
     last_wrong_time TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
+    exam_type       INT           DEFAULT 2,
+    category        VARCHAR(50),
+    user_answer     TEXT,
+    correct_answer  TEXT,
+    error_type      VARCHAR(100),
     created_at      TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
     deleted         TINYINT       DEFAULT 0

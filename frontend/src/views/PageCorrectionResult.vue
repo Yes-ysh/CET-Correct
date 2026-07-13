@@ -32,9 +32,9 @@
 
             <div>
               <h2 class="text-4xl font-bold">{{ scoreInt }}分</h2>
-              <p class="mt-4 text-gray-600">正确率：<b class="text-primary">{{ result.correctRate }}%</b></p>
-              <p class="mt-1 text-gray-600">用时：{{ result.timeUsedMinutes }}分钟</p>
-              <p class="mt-1 text-gray-500 text-sm">评级：<span class="text-primary font-medium">{{ result.level }}</span></p>
+              <p class="mt-4 text-gray-600">正确率：<b class="text-primary">{{ totalQuestions > 0 ? (result?.correctRate ?? 0) : 0 }}%</b></p>
+              <p class="mt-1 text-gray-600">用时：{{ totalQuestions > 0 ? (result?.timeUsedMinutes ?? 0) : 0 }}分钟</p>
+              <p class="mt-1 text-gray-500 text-sm">评级：<span class="text-primary font-medium">{{ totalQuestions > 0 ? (result?.level ?? '未识别') : '未识别' }}</span></p>
             </div>
 
             <div class="ml-auto flex gap-10 text-center">
@@ -55,7 +55,19 @@
         </div>
 
         <div class="bg-white rounded-3xl p-6 shadow-sm">
-          <h2 class="text-xl font-bold mb-5">题目列表</h2>
+          <div class="flex items-end justify-between mb-5">
+            <div>
+              <h2 class="text-xl font-bold">题目列表</h2>
+              <p class="text-sm text-gray-500 mt-2">
+                <i class="fas fa-list-ol mr-1 text-primary"></i>
+                本次识别共识别到
+                <b v-if="totalQuestions > 0" class="text-primary">{{ totalQuestions }}</b>
+                <b v-else class="text-gray-500">无</b>
+                道题目
+                <template v-if="totalQuestions > 0">，按顺序排列：<span class="text-xs text-gray-400">{{ sequenceSummary }}</span></template>
+              </p>
+            </div>
+          </div>
           <div class="flex gap-3 mb-5">
             <button
               v-for="f in filters"
@@ -71,32 +83,41 @@
           </div>
 
           <div class="space-y-3 max-h-[420px] overflow-y-auto pr-2">
-            <div
-              v-for="q in filteredQuestions"
-              :key="q.index"
-              @click="selectQuestion(q)"
-              :class="[
-                'border rounded-xl p-5 flex justify-between cursor-pointer transition-all',
-                selected?.index === q.index
-                  ? 'border-primary ring-1 ring-primary shadow-md'
-                  : 'hover:border-gray-300',
-                q.status === 'wrong' ? 'bg-red-50/60' : ''
-              ]"
-            >
-              <div class="min-w-0 flex-1">
-                <span :class="statusColor(q.status)" class="font-medium">
-                  {{ pad(q.index) }} {{ statusIcon(q.status) }}
-                </span>
-                <b class="ml-4">{{ q.title }}</b>
-                <p class="text-gray-400 text-sm mt-2 ml-8">考点：{{ q.category }}</p>
+            <template v-if="filteredQuestions.length > 0">
+              <div
+                v-for="q in filteredQuestions"
+                :key="q.index"
+                @click="selectQuestion(q)"
+                :class="[
+                  'border rounded-xl p-5 flex justify-between cursor-pointer transition-all',
+                  selected?.index === q.index
+                    ? 'border-primary ring-1 ring-primary shadow-md'
+                    : 'hover:border-gray-300',
+                  q.status === 'wrong' ? 'bg-red-50/60' : ''
+                ]"
+              >
+                <div class="min-w-0 flex-1">
+                  <span :class="statusColor(q.status)" class="font-medium">
+                    {{ q.index }} {{ statusIcon(q.status) }}
+                  </span>
+                  <b class="ml-4">{{ q.title }}</b>
+                  <p class="text-gray-400 text-sm mt-2 ml-8" :class="!knowledgeOf(q)?.matched ? 'italic' : ''">
+                    考点：{{ displayKnowledgePoint(q) }}
+                    <span v-if="knowledgeOf(q)?.matched" class="text-green-500 text-xs">(匹配度 {{ (knowledgeOf(q)!.score * 100).toFixed(0) }}%)</span>
+                  </p>
+                </div>
+                <div class="text-right text-sm flex-shrink-0 ml-4" v-if="q.status !== 'wrong'">
+                  <div class="text-gray-600">我的答案 <b>{{ q.userAnswer }}</b></div>
+                  <div class="text-gray-600 mt-1">正确答案 <b class="text-green-600">{{ q.correctAnswer }}</b></div>
+                </div>
+                <div class="text-red-500 font-medium flex-shrink-0 flex items-center ml-4" v-else>
+                  查看解析 <i class="fas fa-chevron-right ml-2 text-xs"></i>
+                </div>
               </div>
-              <div class="text-right text-sm flex-shrink-0 ml-4" v-if="q.status !== 'wrong'">
-                <div class="text-gray-600">我的答案 <b>{{ q.userAnswer }}</b></div>
-                <div class="text-gray-600 mt-1">正确答案 <b class="text-green-600">{{ q.correctAnswer }}</b></div>
-              </div>
-              <div class="text-red-500 font-medium flex-shrink-0 flex items-center ml-4" v-else>
-                查看解析 <i class="fas fa-chevron-right ml-2 text-xs"></i>
-              </div>
+            </template>
+            <div v-else class="py-16 text-center text-gray-400 italic">
+              <i class="fas fa-inbox text-4xl mb-4 opacity-40"></i>
+              <p class="text-sm">无</p>
             </div>
           </div>
         </div>
@@ -116,7 +137,8 @@
         <div v-if="selected">
           <div class="mt-4">
             <h3 class="font-bold text-gray-700">题目内容</h3>
-            <p class="text-gray-600 mt-3 leading-7">{{ selected.questionContent }}</p>
+            <p v-if="questionContentAvailable(selected)" class="text-gray-600 mt-3 leading-7">{{ displayQuestionContent(selected) }}</p>
+            <p v-else class="text-gray-500 italic mt-3 leading-7">暂无</p>
           </div>
 
           <div class="flex gap-3 mt-5">
@@ -143,21 +165,31 @@
           <div class="mt-5 space-y-5">
             <div v-if="activeTab === 0" class="bg-blue-50 rounded-xl p-5">
               <h3 class="font-bold text-blue-600"><i class="fas fa-book mr-2"></i>考点说明</h3>
-              <p class="mt-3 text-gray-700 leading-7">{{ selected.knowledgePoint }}</p>
+              <template v-if="knowledgeOf(selected)?.matched">
+                <p class="mt-3 text-gray-700 leading-7">{{ displayKnowledgePoint(selected!) }}</p>
+                <p class="mt-2 text-xs text-green-600"><i class="fas fa-check-circle mr-1"></i>已匹配数据库原题，相似度 {{ (knowledgeOf(selected)!.score * 100).toFixed(0) }}%</p>
+              </template>
+              <p v-else class="mt-3 italic text-gray-500 leading-7">暂无</p>
             </div>
 
             <div v-if="activeTab === 1" class="bg-red-50 rounded-xl p-5">
               <h3 class="font-bold text-red-500"><i class="fas fa-exclamation-triangle mr-2"></i>易错点分析</h3>
-              <p class="mt-3 text-gray-700 leading-7">
-                你选择{{ selected.userAnswer }}的原因：<br/>{{ selected.errorAnalysis }}
-              </p>
+              <template v-if="knowledgeOf(selected)?.matched">
+                <p class="mt-3 text-gray-700 leading-7">
+                  {{ displayErrorAnalysis(selected!) }}
+                </p>
+              </template>
+              <p v-else class="mt-3 italic text-gray-500 leading-7">暂无</p>
             </div>
 
             <div v-if="activeTab === 2" class="bg-green-50 rounded-xl p-5">
               <h3 class="font-bold text-green-600"><i class="fas fa-lightbulb mr-2"></i>解题逻辑</h3>
-              <ol class="mt-3 space-y-2 text-gray-700 leading-7 list-decimal list-inside">
-                <li v-for="(s, i) in solutionSteps(selected.solutionLogic)" :key="i">{{ s }}</li>
-              </ol>
+              <template v-if="knowledgeOf(selected)?.matched">
+                <ol class="mt-3 space-y-2 text-gray-700 leading-7 list-decimal list-inside">
+                  <li v-for="(s, i) in solutionSteps(displaySolutionLogic(selected!))" :key="i">{{ s }}</li>
+                </ol>
+              </template>
+              <p v-else class="mt-3 italic text-gray-500 leading-7">暂无</p>
             </div>
           </div>
 
@@ -196,7 +228,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
 import {
@@ -204,8 +236,10 @@ import {
   getCorrectionResult,
   getLatestCorrectionResult,
   addQuestionToMistake,
+  matchKnowledgeBatch,
   type CorrectionResult,
-  type QuestionItem
+  type QuestionItem,
+  type MatchKnowledge
 } from '@/api/correction'
 
 const router = useRouter()
@@ -216,17 +250,23 @@ const result = ref<CorrectionResult | null>(null)
 const activeFilter = ref<'all' | 'correct' | 'wrong' | 'pending'>('all')
 const activeTab = ref(0)
 const selected = ref<QuestionItem | null>(null)
+const knowledgeMap = ref<Record<string, MatchKnowledge>>({})
 const tabs = ['考点说明', '易错点分析', '解题逻辑']
 const filters = [
   { key: 'all' as const, label: '全部' },
   { key: 'correct' as const, label: '答对' },
-  { key: 'wrong' as const, label: '答错' }
+  { key: 'wrong' as const, label: '答错' },
+  { key: 'pending' as const, label: '待提升' }
 ]
 const RADIUS = 60
 const circumference = 2 * Math.PI * RADIUS
 
-const scoreInt = computed(() => Math.round(Number(result.value?.score ?? 0)))
+const scoreInt = computed(() => {
+  if (totalQuestions.value <= 0) return 0
+  return Math.round(Number(result.value?.score ?? 0))
+})
 const scoreOffset = computed(() => {
+  if (totalQuestions.value <= 0) return Math.round(circumference)
   const total = Number(result.value?.scoreTotal ?? 100) || 100
   const ratio = Math.min(1, Math.max(0, scoreInt.value / total))
   return Math.round(circumference * (1 - ratio))
@@ -238,10 +278,28 @@ const filteredQuestions = computed(() => {
   return qs.filter(q => q.status === activeFilter.value)
 })
 
+const totalQuestions = computed(() => {
+  const explicit = Number(result.value?.totalCount)
+  if (Number.isFinite(explicit) && explicit > 0) return explicit
+  const n = result.value?.questions?.length ?? 0
+  return Math.max(0, Number.isFinite(n) ? n : 0)
+})
+
+const sequenceSummary = computed(() => {
+  const n = totalQuestions.value
+  if (n <= 0) return ''
+  if (n <= 12) return Array.from({ length: n }, (_, i) => i + 1).join('、')
+  return `1、2、3 … ${n}`
+})
+
 function countOf(k: string) {
+  if (k === 'all') return totalQuestions.value
   const qs = result.value?.questions ?? []
-  if (k === 'all') return qs.length
-  return qs.filter(q => q.status === k).length
+  if (qs.length > 0) return qs.filter(q => q.status === k).length
+  if (k === 'correct') return Number(result.value?.correctCount ?? 0) || 0
+  if (k === 'wrong') return Number(result.value?.wrongCount ?? 0) || 0
+  if (k === 'pending') return Number(result.value?.pendingCount ?? 0) || 0
+  return 0
 }
 
 function statusColor(s: string) {
@@ -263,6 +321,56 @@ function pad(i: number) {
 function solutionSteps(logic: string | undefined) {
   if (!logic) return []
   return logic.split(/\s*[①②③④⑤⑥⑦⑧⑨⑩]\s*/).filter(Boolean).map(s => s.trim())
+}
+
+function getStem(q: QuestionItem): string {
+  return (q.questionStem || q.questionContent || '').trim()
+}
+
+function knowledgeOf(q: QuestionItem | null): MatchKnowledge | undefined {
+  if (!q) return undefined
+  return knowledgeMap.value[getStem(q)]
+}
+
+function displayKnowledgePoint(q: QuestionItem): string {
+  const k = knowledgeOf(q)
+  if (!k || !k.matched) return '暂无'
+  return k.knowledgePoint || '暂无'
+}
+
+function displayErrorAnalysis(q: QuestionItem): string {
+  const k = knowledgeOf(q)
+  if (!k || !k.matched) return '暂无'
+  return k.errorAnalysis || '暂无'
+}
+
+function displaySolutionLogic(q: QuestionItem): string {
+  const k = knowledgeOf(q)
+  if (!k || !k.matched) return '暂无'
+  return k.solutionLogic || '暂无'
+}
+
+function displayQuestionContent(q: QuestionItem | null | undefined): string {
+  if (!q) return '暂无'
+  const s = (q.questionContent ?? q.questionStem ?? '').trim()
+  return s.length > 0 ? s : '暂无'
+}
+
+function questionContentAvailable(q: QuestionItem | null | undefined): boolean {
+  return displayQuestionContent(q) !== '暂无'
+}
+
+async function refreshKnowledgeMap() {
+  const qs = result.value?.questions || []
+  if (!qs.length) return
+  const stems = Array.from(new Set(qs.map(getStem).filter(Boolean)))
+  if (!stems.length) return
+  try {
+    const res = await matchKnowledgeBatch(stems)
+    if (res?.data) knowledgeMap.value = res.data
+  } catch (e) {
+    console.error('[matchKnowledgeBatch] failed:', e)
+  }
 }
 
 function formatTime(t?: string) {
@@ -323,12 +431,23 @@ function toast(msg: string) {
 onMounted(async () => {
   loading.value = true
   try {
-    const latest = await getLatestCorrectionResult()
-    if (latest?.data) {
-      result.value = latest.data
-      if (result.value.questions?.length) {
-        const firstWrong = result.value.questions.find(q => q.status === 'wrong') ?? result.value.questions[0]
+    let loaded: CorrectionResult | null = null
+    if (appStore.lastCorrection && (appStore.lastCorrection.totalCount ?? 0) > 0) {
+      loaded = appStore.lastCorrection
+    } else {
+      const latest = await getLatestCorrectionResult()
+      if (latest?.data) loaded = latest.data
+    }
+    if (loaded) {
+      result.value = loaded
+      await refreshKnowledgeMap()
+      if ((loaded.questions?.length ?? 0) > 0) {
+        const firstWrong = loaded.questions.find(q => q.status === 'wrong')
+          ?? loaded.questions.find(q => q.status === 'pending')
+          ?? loaded.questions[0]
         selectQuestion(firstWrong)
+      } else {
+        selected.value = null
       }
     }
   } catch (e) {
@@ -337,4 +456,17 @@ onMounted(async () => {
     loading.value = false
   }
 })
+
+watch(() => appStore.lastCorrection, async (newVal) => {
+  if (newVal) {
+    result.value = newVal
+    await refreshKnowledgeMap()
+    if ((newVal.questions?.length ?? 0) > 0) {
+      const firstWrong = newVal.questions.find(q => q.status === 'wrong')
+        ?? newVal.questions.find(q => q.status === 'pending')
+        ?? newVal.questions[0]
+      selectQuestion(firstWrong)
+    }
+  }
+}, { immediate: false })
 </script>

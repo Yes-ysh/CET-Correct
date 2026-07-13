@@ -11,6 +11,7 @@ public class QuestionVO implements Serializable {
     private String category;
     private Integer examType;
     private String title;
+    private String knowledgePoint;  // 知识点
     private String content;
     private String options;
     private String answer;
