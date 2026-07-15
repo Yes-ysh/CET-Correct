@@ -21,4 +21,7 @@ public interface PaperQuestionMapper extends BaseMapper<PaperQuestion> {
 
     @Insert("INSERT INTO paper_question (paper_id, question_id, sort_order) VALUES (#{paperId}, #{questionId}, #{sortOrder})")
     int insertRel(@Param("paperId") Long paperId, @Param("questionId") Long questionId, @Param("sortOrder") Integer sortOrder);
+
+    @Delete("DELETE FROM paper_question WHERE paper_id = #{paperId} AND question_id = #{questionId}")
+    int deleteRel(@Param("paperId") Long paperId, @Param("questionId") Long questionId);
 }

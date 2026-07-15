@@ -1,8 +1,9 @@
 package com.cet.correct.entity;
 
-import com.baomidou.mybatisplus.annotation.*;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
-import java.time.LocalDateTime;
 
 @Data
 @TableName("exam_paper")
@@ -12,11 +13,4 @@ public class ExamPaper {
     private String title;
     private Integer isCet4;
     private String paperType;
-
-    @TableField(fill = FieldFill.INSERT)
-    private LocalDateTime createdAt;
-    @TableField(fill = FieldFill.INSERT_UPDATE)
-    private LocalDateTime updatedAt;
-    @TableLogic
-    private Integer deleted;
 }

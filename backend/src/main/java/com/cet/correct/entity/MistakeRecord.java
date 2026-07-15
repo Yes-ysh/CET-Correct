@@ -1,7 +1,11 @@
 package com.cet.correct.entity;
 
-import com.baomidou.mybatisplus.annotation.*;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+
 import java.time.LocalDateTime;
 
 @Data
@@ -14,16 +18,16 @@ public class MistakeRecord {
     private Integer wrongCount;
     private String source;
     private LocalDateTime lastWrongTime;
-    private Integer examType;
-    private String category;
-    private String userAnswer;
-    private String correctAnswer;
-    private String errorType;
 
-    @TableField(fill = FieldFill.INSERT)
-    private LocalDateTime createdAt;
-    @TableField(fill = FieldFill.INSERT_UPDATE)
-    private LocalDateTime updatedAt;
-    @TableLogic
-    private Integer deleted;
+    /** 非持久化字段，由题目信息推导 */
+    @TableField(exist = false)
+    private Integer examType;
+    @TableField(exist = false)
+    private String category;
+    @TableField(exist = false)
+    private String userAnswer;
+    @TableField(exist = false)
+    private String correctAnswer;
+    @TableField(exist = false)
+    private String errorType;
 }

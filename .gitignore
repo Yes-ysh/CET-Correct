@@ -1,35 +1,31 @@
-# 后端SpringBoot过滤项
+# ==================== 后端 ====================
 backend/target/
 backend/.idea/
 backend/*.iml
+backend/src/main/resources/application-local.yml
 
-# 前端Vue+Vite过滤项
+# ==================== 前端 ====================
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
 frontend/.idea/
 frontend/*.iml
+frontend/.env.local
 
-# 全局IDE缓存
+# ==================== 全局 ====================
 .idea/
 *.iml
-# Windows系统缓存文件
-Thumbs.db
-# macOS系统缓存
-.DS_Store
-
-# 前端依赖包（核心要忽略的）
 node_modules/
+target/
+*.class
 
-# 编辑器配置文件（图里一堆.editorconfig .eslintrc）
+# 编辑器配置
 .editorconfig
 .eslintrc
 .eslintintrc
 .coveralls.yml
 
-# 日志、缓存、系统文件
-*.log
+# 系统与日志
+Thumbs.db
 .DS_Store
-.idea/
-target/
-*.class
+*.log

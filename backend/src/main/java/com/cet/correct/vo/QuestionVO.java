@@ -21,4 +21,7 @@ public class QuestionVO implements Serializable {
     private BigDecimal score;
     private Integer status;
     private Long userId;
+    private Long materialId;
+    private Long optionGroupId;
+    private Integer questionNumber;
 }

@@ -1,8 +1,9 @@
 package com.cet.correct.entity;
 
-import com.baomidou.mybatisplus.annotation.*;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
-import java.time.LocalDateTime;
 
 @Data
 @TableName("user")
@@ -13,11 +14,4 @@ public class User {
     private String password;
     private String phone;
     private String avatar;
-
-    @TableField(fill = FieldFill.INSERT)
-    private LocalDateTime createdAt;
-    @TableField(fill = FieldFill.INSERT_UPDATE)
-    private LocalDateTime updatedAt;
-    @TableLogic
-    private Integer deleted;
 }

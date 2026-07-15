@@ -1,9 +1,11 @@
 package com.cet.correct.entity;
 
-import com.baomidou.mybatisplus.annotation.*;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 
 @Data
 @TableName("prep_plan")
@@ -14,11 +16,4 @@ public class PrepPlan {
     private String examType;
     private Integer userTarget;
     private LocalDate examTime;
-
-    @TableField(fill = FieldFill.INSERT)
-    private LocalDateTime createdAt;
-    @TableField(fill = FieldFill.INSERT_UPDATE)
-    private LocalDateTime updatedAt;
-    @TableLogic
-    private Integer deleted;
 }

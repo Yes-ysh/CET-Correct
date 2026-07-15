@@ -26,7 +26,7 @@ public class PaperService {
 
     public List<PaperVO> list() {
         List<ExamPaper> list = examPaperMapper.selectList(
-                new LambdaQueryWrapper<ExamPaper>().orderByDesc(ExamPaper::getCreatedAt));
+                new LambdaQueryWrapper<ExamPaper>().orderByDesc(ExamPaper::getId));
         return list.stream().map(this::toVO).toList();
     }
 

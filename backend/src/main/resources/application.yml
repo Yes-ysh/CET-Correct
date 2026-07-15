@@ -6,17 +6,13 @@ server:
 spring:
   application:
     name: cet-correct
+  config:
+    import: optional:classpath:application-local.yml
   datasource:
-    driver-class-name: org.h2.Driver
-    url: jdbc:h2:mem:cet_correct;DB_CLOSE_DELAY=-1;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;NON_KEYWORDS=USER,KEY,VALUE,COMMENT,CONSTRAINT,SEQUENCE,YEAR,MONTH,DAY,HOUR,MINUTE,SECOND
-    username: sa
-    password:
-  h2:
-    console:
-      enabled: true
-      path: /h2-console
-      settings:
-        web-allow-others: true
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/english_cet_prep_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    username: root
+    password: 123456
   sql:
     init:
       mode: always
@@ -39,9 +35,11 @@ mybatis-plus:
   global-config:
     db-config:
       id-type: auto
-      logic-delete-field: deleted
-      logic-delete-value: 1
-      logic-not-delete-value: 0
+
+admin:
+  password: admin123
+  token-secret: cet-admin-token-secret-2026-strong!!
+  token-expire-hours: 8
 
 logging:
   level:
@@ -50,8 +48,8 @@ logging:
 
 baidu:
   ocr:
-    api-key: "0dP3na2Vt0Rexadg8NcJsLM3"
-    secret-key: "iZEjveDCcdtR1Wu6COT9OmcmGqNuh6en"
+    api-key: "${BAIDU_OCR_API_KEY:}"
+    secret-key: "${BAIDU_OCR_SECRET_KEY:}"
     paper-endpoint: "https://aip.baidubce.com/rest/2.0/ocr/v1/paper_cut_edu"
     token-endpoint: "https://aip.baidubce.com/oauth/2.0/token"
     language-type: "CHN_ENG"

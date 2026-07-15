@@ -22,7 +22,10 @@ public class QuestionBankService {
     private final QuestionEssayMapper essayMapper;
     private final QuestionTranslationMapper translationMapper;
     private final QuestionListeningMapper listeningMapper;
-    private final QuestionReadingMapper readingMapper;
+    private final QuestionCarefulReadingMapper carefulReadingMapper;
+    private final QuestionParagraphMatchingMapper paragraphMatchingMapper;
+    private final QuestionBankedClozeMapper bankedClozeMapper;
+    private final ClozeOptionGroupMapper clozeOptionGroupMapper;
     private final ReadingMaterialMapper materialMapper;
 
     public QuestionVO getById(Long id) {
@@ -44,6 +47,7 @@ public class QuestionBankService {
             copyFromVO(vo, q);
             examQuestionMapper.updateById(q);
         }
+        saveOrUpdateDetail(q.getQuestionType(), q.getId(), vo);
         return buildVO(q);
     }
 
@@ -58,7 +62,7 @@ public class QuestionBankService {
         if (type != null && !type.isEmpty()) {
             wrapper.apply("question_type IN ({0})", typeInClause(type));
         }
-        wrapper.orderByDesc(ExamQuestion::getCreatedAt);
+        wrapper.orderByDesc(ExamQuestion::getId);
         Page<ExamQuestion> page = examQuestionMapper.selectPage(Page.of(current, size), wrapper);
         List<QuestionVO> vos = page.getRecords().stream().map(this::buildVO).collect(Collectors.toList());
         return PageResult.of(vos, page.getTotal(), current, size);
@@ -67,7 +71,7 @@ public class QuestionBankService {
     public List<QuestionVO> list(String type, Integer examType) {
         LambdaQueryWrapper<ExamQuestion> wrapper = new LambdaQueryWrapper<>();
         if (type != null && !type.isEmpty()) wrapper.apply("question_type IN ({0})", typeInClause(type));
-        wrapper.orderByDesc(ExamQuestion::getCreatedAt);
+        wrapper.orderByDesc(ExamQuestion::getId);
         return examQuestionMapper.selectList(wrapper).stream().map(this::buildVO).collect(Collectors.toList());
     }
 
@@ -78,7 +82,7 @@ public class QuestionBankService {
 
     public List<QuestionVO> getMyUploaded(Long userId) {
         LambdaQueryWrapper<ExamQuestion> wrapper = new LambdaQueryWrapper<>();
-        wrapper.orderByDesc(ExamQuestion::getCreatedAt);
+        wrapper.orderByDesc(ExamQuestion::getId);
         return examQuestionMapper.selectList(wrapper).stream().limit(10).map(this::buildVO).collect(Collectors.toList());
     }
 
@@ -112,7 +116,7 @@ public class QuestionBankService {
             wrapper.like(ExamQuestion::getAnalysisText, keyword.trim())
                     .or().like(ExamQuestion::getStandardAnswer, keyword.trim());
         }
-        wrapper.orderByDesc(ExamQuestion::getCreatedAt);
+        wrapper.orderByDesc(ExamQuestion::getId);
         Page<ExamQuestion> page = examQuestionMapper.selectPage(Page.of(current, size), wrapper);
         List<QuestionVO> vos = page.getRecords().stream().map(this::buildVO).collect(Collectors.toList());
         return PageResult.of(vos, page.getTotal(), current, size);
@@ -182,27 +186,49 @@ public class QuestionBankService {
 
     private void saveOrUpdateDetail(String category, Long qid, QuestionVO vo) {
         if (category == null) category = "";
+        if ("信息匹配".equals(category)) category = "段落匹配";
         String cleanStem = clean(vo.getTitle() != null ? vo.getTitle() : vo.getContent());
         String cleanContent = clean(vo.getContent());
         String opts = vo.getOptions();
         if (opts != null && !opts.startsWith("[")) {
             opts = toJsonArray(opts);
         }
+        Long materialId = resolveMaterialId(vo);
         switch (category) {
-            case "仔细阅读":
-            case "信息匹配":
+            case "仔细阅读": {
+                QuestionCarefulReading cr = carefulReadingMapper.selectById(qid);
+                if (cr == null) cr = new QuestionCarefulReading();
+                cr.setQuestionId(qid);
+                cr.setStem(cleanStem != null ? cleanStem : "阅读题干");
+                cr.setOptions(opts != null ? opts : "[]");
+                if (materialId != null) cr.setMaterialId(materialId);
+                if (vo.getKnowledgePoint() != null) cr.setTestPoint(vo.getKnowledgePoint());
+                if (carefulReadingMapper.selectById(qid) == null) carefulReadingMapper.insert(cr);
+                else carefulReadingMapper.updateById(cr);
+                break;
+            }
+            case "段落匹配":
+            case "信息匹配": {
+                QuestionParagraphMatching pm = paragraphMatchingMapper.selectById(qid);
+                if (pm == null) pm = new QuestionParagraphMatching();
+                pm.setQuestionId(qid);
+                pm.setStem(cleanStem != null ? cleanStem : "段落匹配题干");
+                if (materialId != null) pm.setMaterialId(materialId);
+                if (vo.getKnowledgePoint() != null) pm.setTestPoint(vo.getKnowledgePoint());
+                if (paragraphMatchingMapper.selectById(qid) == null) paragraphMatchingMapper.insert(pm);
+                else paragraphMatchingMapper.updateById(pm);
+                break;
+            }
             case "选词填空": {
-                QuestionReading r = readingMapper.selectById(qid);
-                if (r == null) r = new QuestionReading();
-                r.setQuestionId(qid);
-                r.setStem(cleanStem);
-                r.setOptions(opts);
-                if (vo.getKnowledgePoint() != null) r.setPoints(vo.getKnowledgePoint());
-                if (r.getQuestionId() == null || readingMapper.selectById(qid) == null) {
-                    readingMapper.insert(r);
-                } else {
-                    readingMapper.updateById(r);
-                }
+                QuestionBankedCloze bc = bankedClozeMapper.selectById(qid);
+                if (bc == null) bc = new QuestionBankedCloze();
+                bc.setQuestionId(qid);
+                bc.setQuestionNumber(vo.getQuestionNumber() != null ? vo.getQuestionNumber() : 26);
+                if (materialId != null) bc.setMaterialId(materialId);
+                Long groupId = resolveOptionGroupId(vo);
+                if (groupId != null) bc.setOptionGroupId(groupId);
+                if (bankedClozeMapper.selectById(qid) == null) bankedClozeMapper.insert(bc);
+                else bankedClozeMapper.updateById(bc);
                 break;
             }
             case "听力":
@@ -211,7 +237,7 @@ public class QuestionBankService {
                 if (l == null) l = new QuestionListening();
                 l.setQuestionId(qid);
                 l.setStem(cleanStem);
-                l.setOptions(opts);
+                l.setOptions(opts != null && !opts.isBlank() ? opts : "[]");
                 if (vo.getKnowledgePoint() != null) l.setPoints(vo.getKnowledgePoint());
                 if (listeningMapper.selectById(qid) == null) listeningMapper.insert(l);
                 else listeningMapper.updateById(l);
@@ -242,17 +268,39 @@ public class QuestionBankService {
                 break;
             }
             default: {
-                QuestionReading r = readingMapper.selectById(qid);
-                if (r == null) {
-                    r = new QuestionReading();
-                    r.setQuestionId(qid);
-                    r.setStem(cleanStem);
-                    r.setOptions(opts);
-                    if (vo.getKnowledgePoint() != null) r.setPoints(vo.getKnowledgePoint());
-                    readingMapper.insert(r);
+                QuestionCarefulReading cr = carefulReadingMapper.selectById(qid);
+                if (cr == null) {
+                    cr = new QuestionCarefulReading();
+                    cr.setQuestionId(qid);
+                    cr.setStem(cleanStem);
+                    cr.setOptions(opts != null ? opts : "[]");
+                    if (vo.getKnowledgePoint() != null) cr.setTestPoint(vo.getKnowledgePoint());
+                    carefulReadingMapper.insert(cr);
                 }
             }
         }
+    }
+
+    private Long resolveMaterialId(QuestionVO vo) {
+        if (vo.getMaterialId() != null) return vo.getMaterialId();
+        if (vo.getContent() == null || vo.getContent().isBlank()) return 1L;
+        ReadingMaterial m = new ReadingMaterial();
+        m.setContent(vo.getContent().trim());
+        materialMapper.insert(m);
+        vo.setMaterialId(m.getId());
+        return m.getId();
+    }
+
+    private Long resolveOptionGroupId(QuestionVO vo) {
+        if (vo.getOptionGroupId() != null) return vo.getOptionGroupId();
+        if (vo.getOptions() == null || vo.getOptions().isBlank()) return 1L;
+        ClozeOptionGroup g = new ClozeOptionGroup();
+        String opts = vo.getOptions();
+        if (!opts.startsWith("[")) opts = toJsonArray(opts);
+        g.setOptions(opts != null ? opts : "[]");
+        clozeOptionGroupMapper.insert(g);
+        vo.setOptionGroupId(g.getId());
+        return g.getId();
     }
 
     private String clean(String s) {
@@ -285,7 +333,9 @@ public class QuestionBankService {
 
 
     private void copyFromVO(QuestionVO vo, ExamQuestion q) {
-        q.setQuestionType(vo.getCategory() != null ? vo.getCategory() : vo.getType());
+        String cat = vo.getCategory() != null ? vo.getCategory() : vo.getType();
+        if ("信息匹配".equals(cat)) cat = "段落匹配";
+        q.setQuestionType(cat);
         q.setFullScore(vo.getScore() != null ? vo.getScore() : new BigDecimal("10"));
         q.setDifficultyCoef(vo.getDifficulty() != null ?
                 BigDecimal.valueOf(vo.getDifficulty()).divide(BigDecimal.valueOf(3), 2, RoundingMode.HALF_UP)
@@ -297,11 +347,11 @@ public class QuestionBankService {
 
     private List<String> typeInClause(String type) {
         Map<String, List<String>> map = new HashMap<>();
-        map.put("reading", Arrays.asList("仔细阅读", "信息匹配", "选词填空"));
+        map.put("reading", Arrays.asList("仔细阅读", "段落匹配", "信息匹配", "选词填空"));
         map.put("listening", Collections.singletonList("听力"));
         map.put("translation", Collections.singletonList("翻译"));
         map.put("essay", Collections.singletonList("作文"));
-        map.put("info_matching", Collections.singletonList("信息匹配"));
+        map.put("info_matching", Arrays.asList("段落匹配", "信息匹配"));
         map.put("cloze", Collections.singletonList("选词填空"));
         return map.getOrDefault(type, Collections.singletonList(type));
     }
@@ -338,17 +388,22 @@ public class QuestionBankService {
             case "仔细阅读":
                 vo.setType("reading");
                 vo.setCategory("仔细阅读");
-                fillReading(vo, q.getId());
+                fillCarefulReading(vo, q.getId());
                 break;
             case "信息匹配":
                 vo.setType("info_matching");
-                vo.setCategory("信息匹配");
-                fillReading(vo, q.getId());
+                vo.setCategory("段落匹配");
+                fillParagraphMatching(vo, q.getId());
+                break;
+            case "段落匹配":
+                vo.setType("info_matching");
+                vo.setCategory("段落匹配");
+                fillParagraphMatching(vo, q.getId());
                 break;
             case "选词填空":
                 vo.setType("cloze");
                 vo.setCategory("选词填空");
-                fillReading(vo, q.getId());
+                fillBankedCloze(vo, q.getId());
                 break;
             default:
                 vo.setType("reading");
@@ -393,14 +448,40 @@ public class QuestionBankService {
         }
     }
 
-    private void fillReading(QuestionVO vo, Long qid) {
-        QuestionReading r = readingMapper.selectById(qid);
+    private void fillCarefulReading(QuestionVO vo, Long qid) {
+        QuestionCarefulReading r = carefulReadingMapper.selectById(qid);
         if (r != null) {
             vo.setTitle(r.getStem() != null ? r.getStem() : "阅读题目");
             vo.setOptions(r.getOptions());
             if (r.getMaterialId() != null) {
                 ReadingMaterial m = materialMapper.selectById(r.getMaterialId());
                 if (m != null) vo.setContent(m.getContent());
+            }
+        }
+    }
+
+    private void fillParagraphMatching(QuestionVO vo, Long qid) {
+        QuestionParagraphMatching r = paragraphMatchingMapper.selectById(qid);
+        if (r != null) {
+            vo.setTitle(r.getStem() != null ? r.getStem() : "段落匹配题目");
+            if (r.getMaterialId() != null) {
+                ReadingMaterial m = materialMapper.selectById(r.getMaterialId());
+                if (m != null) vo.setContent(m.getContent());
+            }
+        }
+    }
+
+    private void fillBankedCloze(QuestionVO vo, Long qid) {
+        QuestionBankedCloze r = bankedClozeMapper.selectById(qid);
+        if (r != null) {
+            vo.setTitle("选词填空第" + (r.getQuestionNumber() != null ? r.getQuestionNumber() : "") + "题");
+            if (r.getMaterialId() != null) {
+                ReadingMaterial m = materialMapper.selectById(r.getMaterialId());
+                if (m != null) vo.setContent(m.getContent());
+            }
+            if (r.getOptionGroupId() != null) {
+                ClozeOptionGroup g = clozeOptionGroupMapper.selectById(r.getOptionGroupId());
+                if (g != null) vo.setOptions(g.getOptions());
             }
         }
     }

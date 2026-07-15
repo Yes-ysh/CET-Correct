@@ -13,7 +13,7 @@ public class CetCorrectApplication implements WebMvcConfigurer {
         System.out.println("\n===============================================");
         System.out.println("  四六级备考平台后端启动成功!");
         System.out.println("  接口地址: http://localhost:8080/api");
-        System.out.println("  H2控制台:  http://localhost:8080/api/h2-console");
+        System.out.println("  管理端:   http://localhost:5173/admin (密码见 application.yml)");
         System.out.println("===============================================\n");
     }
 

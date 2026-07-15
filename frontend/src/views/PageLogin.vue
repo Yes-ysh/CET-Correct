@@ -171,9 +171,33 @@
       </div>
     </main>
 
-    <footer class="py-5 text-center text-gray-400 text-sm">
-      © 2026 拍照作业台 | AI智能试卷批改备考系统
+    <footer class="py-5 text-center text-gray-400 text-sm space-y-2">
+      <p>© 2026 拍照作业台 | AI智能试卷批改备考系统</p>
+      <button
+        class="text-xs text-gray-400 hover:text-primary underline transition-colors"
+        @click="showAdminModal = true"
+      >管理端入口</button>
     </footer>
+
+    <!-- 管理端密码弹窗 -->
+    <div v-if="showAdminModal" class="fixed inset-0 bg-black/40 flex items-center justify-center z-50" @click.self="showAdminModal = false">
+      <div class="bg-white rounded-xl p-6 w-full max-w-sm shadow-xl">
+        <h3 class="font-semibold text-gray-800 mb-4"><i class="fas fa-shield-alt mr-2 text-primary"></i>管理端验证</h3>
+        <input
+          v-model="adminPassword"
+          type="password"
+          class="w-full border border-gray-200 rounded-lg px-4 py-3 mb-4 outline-none focus:border-primary"
+          placeholder="请输入管理端密码"
+          @keyup.enter="handleAdminLogin"
+        />
+        <div class="flex justify-end gap-3">
+          <button class="px-4 py-2 text-gray-500 text-sm" @click="showAdminModal = false">取消</button>
+          <button class="px-4 py-2 bg-primary text-white rounded-lg text-sm" :disabled="adminLoading" @click="handleAdminLogin">
+            {{ adminLoading ? '验证中…' : '进入管理端' }}
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -181,15 +205,20 @@
 import { reactive, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
+import { useAdminStore } from '@/stores/admin'
 import { login as loginApi, register as registerApi } from '@/api/user'
 
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
+const adminStore = useAdminStore()
 
 const activeTab = ref<'login' | 'register'>('login')
 const loginLoading = ref(false)
 const registerLoading = ref(false)
+const showAdminModal = ref(!!route.query.admin)
+const adminPassword = ref('')
+const adminLoading = ref(false)
 
 const loginForm = reactive({
   account: '',
@@ -267,6 +296,24 @@ async function handleRegister() {
 
 function handleWechatLogin() {
   alert('微信登录功能开发中，请使用账号密码登录')
+}
+
+async function handleAdminLogin() {
+  if (!adminPassword.value) return showError('请输入管理端密码')
+  adminLoading.value = true
+  try {
+    const ok = await adminStore.login(adminPassword.value)
+    if (ok) {
+      showAdminModal.value = false
+      await router.replace('/admin')
+    } else {
+      showError('密码错误')
+    }
+  } catch (e: any) {
+    showError(e?.message || '管理端验证失败')
+  } finally {
+    adminLoading.value = false
+  }
 }
 </script>
 
