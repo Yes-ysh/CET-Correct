@@ -643,10 +643,10 @@ public class CorrectionService {
         List<OcrQuestion> out = new ArrayList<>(list.size());
         for (BaiduOcrService.PaperQ pq : list) {
             OcrQuestion o = new OcrQuestion();
-            o.stem = pq.stem();
-            o.options = pq.options() != null && pq.options().length > 0 ? pq.options() : new String[0];
-            o.category = pq.category() != null && !pq.category().isBlank() ? pq.category() : "仔细阅读";
-            String detected = pq.detectedAnswer() != null ? pq.detectedAnswer().trim() : "";
+            o.stem = pq.getStem();
+            o.options = pq.getOptions() != null && pq.getOptions().length > 0 ? pq.getOptions() : new String[0];
+            o.category = pq.getCategory() != null && !pq.getCategory().isBlank() ? pq.getCategory() : "仔细阅读";
+            String detected = pq.getDetectedAnswer() != null ? pq.getDetectedAnswer().trim() : "";
             if (detected.isEmpty() || "null".equalsIgnoreCase(detected)) {
                 o.userAnswer = null;
             } else {

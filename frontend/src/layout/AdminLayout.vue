@@ -1,5 +1,5 @@
 <template>
-  <div class="flex flex-col h-screen bg-gray-50">
+  <div class="admin-root flex flex-col h-screen bg-gray-50">
     <!-- 顶栏导航 -->
     <header class="bg-white border-b border-gray-200 flex items-center px-4 h-14 flex-shrink-0 shadow-sm">
       <button
@@ -78,3 +78,12 @@ function handleExit() {
   router.replace('/login')
 }
 </script>
+
+<style scoped>
+.admin-root :deep(.text-xs) {
+  font-size: 0.95rem;
+}
+.admin-root :deep(.text-sm) {
+  font-size: 1.05rem;
+}
+</style>

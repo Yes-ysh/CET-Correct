@@ -37,10 +37,21 @@ public class AdminTokenUtil {
         try {
             if (token == null || token.isEmpty()) return false;
             JWTSigner signer = JWTSignerUtil.hs256(secret.getBytes(StandardCharsets.UTF_8));
-            if (!JWTUtil.verify(token, signer)) return false;
-            JWT jwt = JWT.of(token);
-            return jwt.validate(0) && "admin".equals(String.valueOf(jwt.getPayload("role")));
+            if (!JWTUtil.verify(token, signer)) {
+                System.err.println("JWT 签名验证失败！可能是 Secret 密钥不一致。当前使用的 secret 为: " + secret);
+                return false;
+            }
+            JWT jwt = JWT.of(token).setSigner(signer);
+
+            // 允许 120 秒的时间偏差
+            if (!jwt.validate(120)) {
+                System.err.println("JWT 时间校验失效！当前时间：" + new Date() + "，Token 签发时间：" + jwt.getPayload("iat") + "，过期时间：" + jwt.getPayload("exp"));
+                return false;
+            }
+
+            return "admin".equals(String.valueOf(jwt.getPayload("role")));
         } catch (Exception e) {
+            e.printStackTrace(); // 这行非常关键！把异常打印出来，控制台就不会一片死寂了
             return false;
         }
     }

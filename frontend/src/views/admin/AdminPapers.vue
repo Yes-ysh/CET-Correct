@@ -1,7 +1,7 @@
 <template>
   <div class="relative min-h-[60vh]">
     <h2 class="text-lg font-semibold text-gray-800 mb-4">试卷管理</h2>
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pb-16">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pb-16">
       <div
         v-for="p in papers"
         :key="p.id"

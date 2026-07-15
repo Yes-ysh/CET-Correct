@@ -64,37 +64,37 @@ public class QuestionController {
 
     private List<QuestionVO> splitQToVO(BaiduOcrService.SplitPaperResult r) {
         List<QuestionVO> list = new ArrayList<>();
-        if (r == null || r.questions() == null) return list;
+        if (r == null || r.getQuestions() == null) return list;
         int idx = 0;
-        for (BaiduOcrService.SplitQ q : r.questions()) {
+        for (BaiduOcrService.SplitQ q : r.getQuestions()) {
             idx++;
             QuestionVO vo = new QuestionVO();
 
-            String[] optsArray = q.options();
+            String[] optsArray = q.getOptions();
             List<String> optsList = (optsArray != null) ? Arrays.asList(optsArray) : null;
 
-            String category = (q.category() != null && !q.category().isEmpty())
-                    ? q.category()
-                    : inferCategory(q.stem(),optsList, idx);
+            String category = (q.getCategory() != null && !q.getCategory().isEmpty())
+                    ? q.getCategory()
+                    : inferCategory(q.getStem(),optsList, idx);
             vo.setCategory(category);
             vo.setType(toTypeCode(category));
-            String stem = firstLine(q.stem(), 220);
+            String stem = firstLine(q.getStem(), 220);
             vo.setTitle(stem != null && !stem.isEmpty() ? stem : ("识别题目 " + idx));
             if (category.equals("翻译") || category.equals("作文")) {
-                vo.setContent(q.stem());
+                vo.setContent(q.getStem());
             } else {
-                vo.setContent(q.stem());
+                vo.setContent(q.getStem());
             }
-            String[] opts = q.options();
+            String[] opts = q.getOptions();
             if (opts != null && opts.length > 0) {
-                vo.setOptions(String.join("|", opts));   // String.join 可以直接连接数组
+                vo.setOptions(String.join("|", opts));
             }
 
-            if (q.detectedAnswer() != null && !q.detectedAnswer().isBlank()
-                    && !"N".equalsIgnoreCase(q.detectedAnswer().trim())) {
-                vo.setAnswer(q.detectedAnswer().trim().toUpperCase(Locale.ROOT));
+            if (q.getDetectedAnswer() != null && !q.getDetectedAnswer().isBlank()
+                    && !"N".equalsIgnoreCase(q.getDetectedAnswer().trim())) {
+                vo.setAnswer(q.getDetectedAnswer().trim().toUpperCase(Locale.ROOT));
             } else {
-                vo.setAnswer(extractAnswerFromTail(q.stem()));
+                vo.setAnswer(extractAnswerFromTail(q.getStem()));
             }
             vo.setScore(defaultScoreFor(category));
             vo.setDifficulty(2);

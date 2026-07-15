@@ -578,73 +578,6 @@ public class QuestionBankService {
         return Math.min(1.0, (double) totalCommon * 2 / (a.length() + b.length()));
     }
 
-    private static final double KNOWLEDGE_THRESHOLD = 0.90;
-
-    public MatchKnowledgeVO matchKnowledge(String stem) {
-        MatchKnowledgeVO vo = new MatchKnowledgeVO();
-        vo.setMatched(false);
-        vo.setScore(0.0);
-        if (stem == null || stem.trim().isEmpty()) return vo;
-        MatchResult mr = matchQuestion(stem);
-        if (mr != null && mr.score >= KNOWLEDGE_THRESHOLD) {
-            vo.setMatched(true);
-            vo.setScore(mr.score);
-            vo.setQuestionId(mr.question.getId());
-            vo.setKnowledgePoint(mr.question.getKnowledgePoint() != null
-                    ? mr.question.getKnowledgePoint()
-                    : fallbackKnowledge(mr.question));
-            vo.setAnswer(mr.question.getAnswer());
-            vo.setAnalysis(mr.question.getAnalysis());
-            vo.setErrorAnalysis(buildErrorAnalysis(mr.question));
-            vo.setSolutionLogic(buildKnowledgeSolution(mr.question));
-        }
-        return vo;
-    }
-
-    public Map<String, MatchKnowledgeVO> matchKnowledgeBatch(List<String> stems) {
-        Map<String, MatchKnowledgeVO> map = new LinkedHashMap<>();
-        if (stems == null || stems.isEmpty()) return map;
-        List<ExamQuestion> examBank = examQuestionMapper.selectList(
-                new LambdaQueryWrapper<ExamQuestion>().eq(ExamQuestion::getIsPublic, 1));
-        List<MatchResult> cache = new ArrayList<>();
-        for (ExamQuestion eq : examBank) {
-            QuestionVO qvo = buildVO(eq);
-            cache.add(new MatchResult(qvo, 0));
-        }
-        for (String stem : stems) {
-            if (map.containsKey(stem)) continue;
-            String target = normalize(stem);
-            MatchResult best = null;
-            if (!target.isEmpty()) {
-                for (MatchResult mr0 : cache) {
-                    String bankText = normalize((mr0.question.getTitle() == null ? "" : mr0.question.getTitle())
-                            + " " + (mr0.question.getContent() == null ? "" : mr0.question.getContent())
-                            + " " + (mr0.question.getAnalysis() == null ? "" : mr0.question.getAnalysis()));
-                    if (bankText.isEmpty()) continue;
-                    double j = jaccard(target, bankText);
-                    double l = commonSubRatio(target, bankText);
-                    double s = 0.55 * j + 0.45 * l;
-                    if (best == null || s > best.score) best = new MatchResult(mr0.question, s);
-                }
-            }
-            MatchKnowledgeVO vo = new MatchKnowledgeVO();
-            vo.setMatched(best != null && best.score >= KNOWLEDGE_THRESHOLD);
-            vo.setScore(best == null ? 0.0 : best.score);
-            if (best != null && best.score >= KNOWLEDGE_THRESHOLD) {
-                vo.setQuestionId(best.question.getId());
-                vo.setKnowledgePoint(best.question.getKnowledgePoint() != null
-                        ? best.question.getKnowledgePoint()
-                        : fallbackKnowledge(best.question));
-                vo.setAnswer(best.question.getAnswer());
-                vo.setAnalysis(best.question.getAnalysis());
-                vo.setErrorAnalysis(buildErrorAnalysis(best.question));
-                vo.setSolutionLogic(buildKnowledgeSolution(best.question));
-            }
-            map.put(stem, vo);
-        }
-        return map;
-    }
-
     private String fallbackKnowledge(QuestionVO q) {
         if (q == null) return "综合考点";
         String base = q.getCategory() != null ? q.getCategory() : "";
@@ -695,5 +628,60 @@ public class QuestionBankService {
             sb.append("⑤ 整体逻辑自洽，结果唯一。");
         }
         return sb.toString();
+    }
+    public MatchKnowledgeVO matchKnowledge(String stem) {
+
+        MatchKnowledgeVO vo = new MatchKnowledgeVO();
+
+        if (stem == null || stem.isBlank()) {
+            vo.setMatched(false);
+            vo.setScore(0.0);
+            vo.setKnowledgePoint("综合考点");
+            vo.setAnalysis("未提供题干");
+            return vo;
+        }
+
+        MatchResult result = matchQuestion(stem);
+
+        if (result == null) {
+            vo.setMatched(false);
+            vo.setScore(0.0);
+            vo.setKnowledgePoint("综合考点");
+            vo.setAnalysis("未找到匹配题目");
+            return vo;
+        }
+
+        QuestionVO q = result.question;
+
+        vo.setMatched(true);
+        vo.setScore(result.score);
+        vo.setQuestionId(q.getId());
+
+        vo.setKnowledgePoint(
+                q.getKnowledgePoint() != null
+                        ? q.getKnowledgePoint()
+                        : fallbackKnowledge(q)
+        );
+
+        vo.setAnswer(q.getAnswer());
+        vo.setAnalysis(q.getAnalysis());
+        vo.setErrorAnalysis(buildErrorAnalysis(q));
+        vo.setSolutionLogic(buildKnowledgeSolution(q));
+
+        return vo;
+    }
+    public Map<String, MatchKnowledgeVO> matchKnowledgeBatch(List<String> stems) {
+
+        Map<String, MatchKnowledgeVO> map = new LinkedHashMap<>();
+
+        if (stems == null) {
+            return map;
+        }
+
+        for (String stem : stems) {
+            map.put(stem, matchKnowledge(stem));
+        }
+
+        return map;
     }
 }

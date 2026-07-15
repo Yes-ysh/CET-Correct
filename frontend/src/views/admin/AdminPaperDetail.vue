@@ -65,9 +65,15 @@ function startEdit(q: Question) {
 }
 
 async function saveEdit(id: number) {
-  await updateQuestion(id, { ...editForm })
-  editingId.value = null
-  await load()
+  const original = questions.value.find(q => q.id === id)
+  if (!original) return
+  try {
+    await updateQuestion(id, { ...original, ...editForm })
+    editingId.value = null
+    await load()
+  } catch (e: any) {
+    alert(e?.message || '保存失败')
+  }
 }
 
 watch(() => props.paperId, load)

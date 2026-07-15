@@ -142,7 +142,7 @@ public class AiChatService {
         public String longSentence;
         public String longSentenceAnalysis;
         public String longSentenceCore;
-        public List<String> vocabList;
+        public List<MistakeDetailVO.VocabItem> vocabList;
         public String suggestion;
 
         public String getErrorType() { return errorType; }
@@ -152,7 +152,7 @@ public class AiChatService {
         public String getLongSentence() { return longSentence; }
         public String getLongSentenceAnalysis() { return longSentenceAnalysis; }
         public String getLongSentenceCore() { return longSentenceCore; }
-        public List<String> getVocabList() { return vocabList; }
+        public List<MistakeDetailVO.VocabItem> getVocabList() { return vocabList; }
         public String getSuggestion() { return suggestion; }
     }
 }

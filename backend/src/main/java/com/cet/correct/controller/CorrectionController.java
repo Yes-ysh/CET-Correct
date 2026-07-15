@@ -44,12 +44,11 @@ public class CorrectionController {
         return Result.success(correctionService.correctObjective(answers, correctAnswers));
     }
 
-    // ========== 作文拍照批改：手写OCR→自动批改 ==========
     @PostMapping("/essay/photo")
     public Result<Map<String, Object>> correctEssayByPhoto(@RequestParam("file") MultipartFile file) throws IOException {
         String fn = file != null && file.getOriginalFilename() != null ? file.getOriginalFilename() : "essay-photo";
         BaiduOcrService.HandwritingResult hw = baiduOcrService.recognizeHandwriting(file, "essay");
-        String text = hw != null ? hw.fullText() : "";
+        String text = hw != null ? hw.getFullText() : "";
         CorrectionVO vo = correctionService.correctEssay(text != null ? text : "", "photo");
         if (vo != null && vo.getOriginalContent() == null) vo.setOriginalContent(text);
         Map<String, Object> data = new HashMap<>();
@@ -58,20 +57,19 @@ public class CorrectionController {
         data.put("fileName", fn);
         data.put("fileSize", file != null ? file.getSize() : 0);
         String msg;
-        if (hw == null || hw.wordsResultNum() <= 0) {
+        if (hw == null || hw.getWordsResultNum() <= 0) {
             msg = "作文图片上传成功，但手写识别未提取出可批改文本，请换更清晰的手写图片";
         } else {
-            msg = "作文手写识别并批改完成：共识别 " + hw.wordsResultNum() + " 行文本";
+            msg = "作文手写识别并批改完成：共识别 " + hw.getWordsResultNum() + " 行文本";
         }
         return Result.success(msg, data);
     }
 
-    // ========== 翻译拍照批改：手写OCR→自动批改 ==========
     @PostMapping("/translation/photo")
     public Result<Map<String, Object>> correctTranslationByPhoto(@RequestParam("file") MultipartFile file) throws IOException {
         String fn = file != null && file.getOriginalFilename() != null ? file.getOriginalFilename() : "translation-photo";
         BaiduOcrService.HandwritingResult hw = baiduOcrService.recognizeHandwriting(file, "translation");
-        String text = hw != null ? hw.fullText() : "";
+        String text = hw != null ? hw.getFullText() : "";
         CorrectionVO vo = correctionService.correctTranslation(text != null ? text : "", "photo");
         if (vo != null && vo.getOriginalContent() == null) vo.setOriginalContent(text);
         Map<String, Object> data = new HashMap<>();
@@ -80,15 +78,14 @@ public class CorrectionController {
         data.put("fileName", fn);
         data.put("fileSize", file != null ? file.getSize() : 0);
         String msg;
-        if (hw == null || hw.wordsResultNum() <= 0) {
+        if (hw == null || hw.getWordsResultNum() <= 0) {
             msg = "翻译图片上传成功，但手写识别未提取出可批改文本，请换更清晰的手写图片";
         } else {
-            msg = "翻译手写识别并批改完成：共识别 " + hw.wordsResultNum() + " 行文本";
+            msg = "翻译手写识别并批改完成：共识别 " + hw.getWordsResultNum() + " 行文本";
         }
         return Result.success(msg, data);
     }
 
-    // ========== 拍照上传（识别预览）：支持 scene 参数选择 handwriting ==========
     @PostMapping("/upload/image")
     public Result<Map<String, Object>> uploadImage(
             @RequestParam("file") MultipartFile file,
@@ -102,23 +99,21 @@ public class CorrectionController {
         BaiduOcrService.HandwritingResult hw = null;
         if (baiduOcrService.isConfigured()) {
             if ("essay".equalsIgnoreCase(scene) || "translation".equalsIgnoreCase(scene)) {
-                // 作文/翻译手写场景 → handwriting 接口
                 hw = baiduOcrService.recognizeHandwriting(file, scene);
-                recognized = hw != null && hw.fullText() != null ? hw.fullText() : "";
-                ocrOk = hw != null && hw.wordsResultNum() > 0;
+                recognized = hw != null && hw.getFullText() != null ? hw.getFullText() : "";
+                ocrOk = hw != null && hw.getWordsResultNum() > 0;
                 data.put("handwriting", hw);
                 data.put("ocrEngine", "handwriting");
                 data.put("scene", scene);
             } else {
-                // 原有试卷/客观题 → paper_cut_edu
                 BaiduOcrService.SplitPaperResult r = baiduOcrService.recognizePaperFull(file, null);
                 StringBuilder sb = new StringBuilder();
-                if (r.questions() != null) {
-                    for (BaiduOcrService.SplitQ q : r.questions()) {
+                if (r.getQuestions() != null) {
+                    for (BaiduOcrService.SplitQ q : r.getQuestions()) {
                         if (sb.length() > 0) sb.append('\n');
-                        if (q.stem() != null) sb.append(q.stem());
-                        if (q.options() != null) for (String o : q.options()) sb.append('\n').append(o);
-                        if (q.detectedAnswer() != null && !q.detectedAnswer().isEmpty()) sb.append("\n[答案] ").append(q.detectedAnswer());
+                        if (q.getStem() != null) sb.append(q.getStem());
+                        if (q.getOptions() != null) for (String o : q.getOptions()) sb.append('\n').append(o);
+                        if (q.getDetectedAnswer() != null && !q.getDetectedAnswer().isEmpty()) sb.append("\n[答案] ").append(q.getDetectedAnswer());
                     }
                 }
                 recognized = sb.toString();
@@ -179,12 +174,12 @@ public class CorrectionController {
         if (baiduOcrService.isConfigured()) {
             BaiduOcrService.SplitPaperResult r = baiduOcrService.recognizePaperFull(file, null);
             StringBuilder sb = new StringBuilder();
-            if (r.questions() != null) {
-                for (BaiduOcrService.SplitQ q : r.questions()) {
+            if (r.getQuestions() != null) {
+                for (BaiduOcrService.SplitQ q : r.getQuestions()) {
                     if (sb.length() > 0) sb.append("\n\n");
-                    if (q.stem() != null) sb.append(q.stem());
-                    if (q.options() != null) for (String o : q.options()) sb.append('\n').append(o);
-                    if (q.detectedAnswer() != null && !q.detectedAnswer().isEmpty()) sb.append("\n[识别作答] ").append(q.detectedAnswer());
+                    if (q.getStem() != null) sb.append(q.getStem());
+                    if (q.getOptions() != null) for (String o : q.getOptions()) sb.append('\n').append(o);
+                    if (q.getDetectedAnswer() != null && !q.getDetectedAnswer().isEmpty()) sb.append("\n[识别作答] ").append(q.getDetectedAnswer());
                 }
             }
             extracted = sb.toString();
